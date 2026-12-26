@@ -129,7 +129,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func updateIcon() {
         let hub = model.hub
-        item.button?.image = StrandIcon.menuBar(twined: hub.link == .connected && !hub.paused, apart: hub.link != .connected)
+        item.button?.image = StrandIcon.menuBar
+        item.button?.appearsDisabled = hub.link == .searching || hub.paused
         let s = switch hub.link { case .unpaired: "not paired"; case .searching: "looking for \(hub.peer?.name ?? "phone")"; case .connected: hub.paused ? "paused" : "connected" }
         item.button?.setAccessibilityLabel("Twining, \(s)")
         item.button?.toolTip = "Twining, \(s)"

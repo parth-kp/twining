@@ -56,22 +56,28 @@ struct Strands: View {
 }
 
 enum StrandIcon {
-    static func menuBar(twined: Bool, apart: Bool) -> NSImage {
-        let img = NSImage(size: NSSize(width: 20, height: 16), flipped: false) { r in
-            for s in [1.0, -1.0] {
-                let shape = Strand(twist: twined ? 1 : 0, gap: apart ? 1 : 0, sign: s, turns: 2, amplitude: 4.8)
+    /// The app icon's loop in one colour, with a gap where one strand passes over the other.
+    static let menuBar: NSImage = {
+        let img = NSImage(size: NSSize(width: 22, height: 16), flipped: false) { r in
+            func draw(_ sign: Double, _ width: Double, from: Double = 0, to: Double = 1) {
+                let shape = Strand(twist: 1, gap: 0, sign: sign, turns: 2, amplitude: 4.9, from: from, to: to)
                 let b = NSBezierPath(cgPath: shape.path(in: r.insetBy(dx: 2, dy: 0)).cgPath)
-                b.lineWidth = 1.8
-                b.lineCapStyle = .round
+                b.lineWidth = width
+                b.lineCapStyle = width > 3 ? .butt : .round
                 b.lineJoinStyle = .round
-                NSColor.black.setStroke()
                 b.stroke()
             }
+            NSColor.black.setStroke()
+            draw(-1, 2.2)
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            draw(1, 4.6, from: 0.4, to: 0.6)
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
+            draw(1, 2.2)
             return true
         }
         img.isTemplate = true
         return img
-    }
+    }()
 }
 
 enum Theme {
