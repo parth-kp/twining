@@ -110,7 +110,7 @@ class Updater(private val context: Context) {
         }
     }
 
-    fun failed() = main.post { ready = null; status = "Couldn't install the update. Try again later." }.let { }
+    fun failed() = main.post { ready = null; status = if (Build.MANUFACTURER.equals("samsung", true)) SAMSUNG else "Couldn't install the update. Try again later." }.let { }
 
     private fun get(url: String): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -127,6 +127,7 @@ class Updater(private val context: Context) {
 
     private companion object {
         const val DAY = 86_400_000L
+        const val SAMSUNG = "Couldn't install the update. If Auto Blocker is on, turn it off in your phone's Settings, under Security and privacy, then try again."
     }
 }
 

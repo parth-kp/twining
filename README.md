@@ -53,6 +53,14 @@ Twining isn't notarized by Apple, so macOS may stop it the first time. Drag it t
 xattr -dr com.apple.quarantine /Applications/Twining.app && open /Applications/Twining.app
 ```
 
+### If your Samsung phone blocks the app
+
+Samsung's **Auto Blocker** only allows apps from the Play Store and Galaxy Store, and it's on by default on many newer phones.
+
+1. Open your phone's **Settings → Security and privacy → Auto Blocker** and turn it off.
+2. Open **twining.apk** again and install it.
+3. Turn Auto Blocker back on if you like. It also blocks Twining's updates, so you'll need to turn it off again to install a new version.
+
 ### If Windows warns you
 
 Windows doesn't know Twining's publisher yet, so it may show a blue warning. Choose **More info**, then **Run anyway**.
@@ -137,7 +145,7 @@ Make sure both are on the same Wi-Fi. Some office, hotel and guest networks keep
 To Downloads, on both devices. You can pick another folder in Settings.
 
 **How do updates work?**
-On a Mac and a phone, Twining updates itself when you aren't using it. On Windows, click **Update** in Settings when a new version is ready. Your phone asks once for permission to install, and phones older than Android 12 ask every time. If you have version 1.0, install this one by hand first.
+On a Mac and a phone, Twining updates itself when you aren't using it. On Windows, click **Update** in Settings when a new version is ready. Your phone asks once for permission to install, and phones older than Android 12 ask every time. On a Samsung phone, [Auto Blocker](#if-your-samsung-phone-blocks-the-app) stops updates while it's on. If you have version 1.0, install this one by hand first.
 
 **How do I unpair?**
 Open Settings in the app and choose Unpair. If the other device is off or away, unpair on that one too.
