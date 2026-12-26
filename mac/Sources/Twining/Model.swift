@@ -2,15 +2,24 @@ import AppKit
 import Combine
 import ServiceManagement
 import TwiningCore
+import UniformTypeIdentifiers
 
 @MainActor
 final class Model: ObservableObject {
     static let autoLimit: Int64 = 25_000_000
 
     let hub: Hub
+    let updater = Updater()
     @Published var pairCode: String?
     @Published private(set) var large: [URL] = []
+    @Published var showSettings = false
+    @Published private var prefs: Prefs { didSet { try? JSONEncoder().encode(prefs).write(to: prefsFile, options: .atomic) } }
     var onChange: () -> Void = {}
+    var onFolderChosen: () -> Void = {}
+
+    private struct Prefs: Codable { var folder: String?, copyFiles: Bool?, autoUpdate: Bool? }
+    private let prefsFile: URL
+    private let defaultFolder: URL
 
     /// TWINING_DIR, TWINING_BOARD and TWINING_NAME let tests run beside a real install without touching its data or clipboard.
     private let board: NSPasteboard
@@ -28,14 +37,19 @@ final class Model: ObservableObject {
         let fm = FileManager.default
         let dir = env ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Twining")
         seen = dir.appendingPathComponent("welcomed")
+        prefsFile = dir.appendingPathComponent("settings.json")
+        let saved = (try? Data(contentsOf: prefsFile)).flatMap { try? JSONDecoder().decode(Prefs.self, from: $0) } ?? Prefs()
+        prefs = saved
+        defaultFolder = env?.appendingPathComponent("Downloads") ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         hub = try Hub(
             dir: dir,
-            downloads: (env ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]).appendingPathComponent("Twining"),
+            downloads: saved.folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultFolder,
             name: vars["TWINING_NAME"] ?? Host.current().localizedName ?? "Mac"
         )
+        updater.auto = saved.autoUpdate ?? true
         hub.onChange = { [weak self] in self?.changed() }
         hub.onClip = { [weak self] in self?.received($0) }
-        hub.onFiles = { [weak self] urls in self?.write { $0.writeObjects(urls as [NSURL]) } }
+        hub.onFiles = { [weak self] in self?.received($0) }
         hub.onConnected = { [weak self] in self?.flush() }
         hub.onResumed = { [weak self] in self?.skipCurrent() }
     }
@@ -66,6 +80,7 @@ final class Model: ObservableObject {
         panelOpen = false
         renew?.invalidate()
         pairCode = nil
+        showSettings = false
         hub.closePairing()
     }
 
@@ -121,6 +136,16 @@ final class Model: ObservableObject {
         }
     }
 
+    private func received(_ files: [URL]) {
+        // Bounces the Downloads stack in the Dock, as browsers do.
+        for f in files { DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: f.path) }
+        guard copiesFiles else { return }
+        write { b in
+            guard files.count == 1, let item = Clipboard.picture(files[0]) else { b.writeObjects(files as [NSURL]); return }
+            b.writeObjects([item])
+        }
+    }
+
     private func write(_ f: (NSPasteboard) -> Void) {
         board.clearContents()
         f(board)
@@ -140,6 +165,48 @@ final class Model: ObservableObject {
     func sendLarge() {
         hub.send(files: large)
         large = []
+    }
+
+    // MARK: Settings
+
+    var folder: URL { hub.downloads }
+    var usesDefaultFolder: Bool { prefs.folder == nil }
+
+    func save(to url: URL?) {
+        prefs.folder = url?.path
+        hub.downloads = url ?? defaultFolder
+    }
+
+    private(set) var choosingFolder = false
+
+    func chooseFolder() {
+        choosingFolder = true
+        let p = NSOpenPanel()
+        p.canChooseFiles = false
+        p.canChooseDirectories = true
+        p.canCreateDirectories = true
+        p.directoryURL = folder
+        p.prompt = "Save Here"
+        p.message = "Choose where files from your phone are saved."
+        NSApp.activate(ignoringOtherApps: true)
+        p.begin { [weak self] r in
+            MainActor.assumeIsolated {
+                self?.choosingFolder = false
+                if r == .OK, let u = p.url { self?.save(to: u) }
+                self?.showSettings = true
+                self?.onFolderChosen()
+            }
+        }
+    }
+
+    var copiesFiles: Bool {
+        get { prefs.copyFiles ?? true }
+        set { prefs.copyFiles = newValue }
+    }
+
+    var updatesItself: Bool {
+        get { updater.auto }
+        set { prefs.autoUpdate = newValue; updater.auto = newValue }
     }
 
     var opensAtLogin: Bool {
@@ -171,5 +238,15 @@ enum Clipboard {
             return .clip(.init(kind: "text", mime: "text/plain", name: "Text", data: Data(s.utf8)))
         }
         return .nothing
+    }
+
+    /// The file and its contents together, so a photo pastes into a chat or document as well as into Finder.
+    static func picture(_ url: URL) -> NSPasteboardItem? {
+        guard let v = try? url.resourceValues(forKeys: [.contentTypeKey, .fileSizeKey]), let type = v.contentType, type.conforms(to: .image),
+              (v.fileSize ?? .max) <= 25_000_000, let data = try? Data(contentsOf: url) else { return nil }
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        if type == .png || type == .jpeg { item.setData(data, forType: .init(type.identifier)) } else if let tiff = NSImage(data: data)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+        return item
     }
 }

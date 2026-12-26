@@ -52,7 +52,8 @@ class SendActivity : Activity() {
     private fun items(uris: List<Uri>) {
         link.blocked()?.let { return finish(it) }
         thread {
-            val single = uris.singleOrNull()?.takeIf(::foreign)
+            // Shared or picked photos travel as files, so the computer saves them. Copied ones go clipboard to clipboard.
+            val single = uris.singleOrNull()?.takeIf { foreign(it) && intent.action == CLIPBOARD }
             val image = single?.takeIf { contentResolver.getType(it)?.startsWith("image/") == true }?.let(::asImage)
             if (image != null) {
                 link.send(image) { ok -> finish(if (ok) "Sent to computer" else "That didn't reach your computer") }
@@ -64,7 +65,7 @@ class SendActivity : Activity() {
         }
     }
 
-    /** Small images go straight to the Mac clipboard; anything else travels as a file. */
+    /** Null if it is too large for the clipboard and should travel as a file. */
     private fun asImage(uri: Uri): Clip? = runCatching {
         val (name, size) = describe(uri)
         if (size !in 1..MAX_IMAGE) return null
@@ -122,9 +123,12 @@ class SendActivity : Activity() {
     }
 
     companion object {
+        private const val CLIPBOARD = "app.twining.CLIPBOARD"
         private const val MAX_IMAGE = 25_000_000L
-        fun clipboard(context: Context) = Intent(context, SendActivity::class.java).setAction("app.twining.CLIPBOARD")
+        fun clipboard(context: Context) = Intent(context, SendActivity::class.java).setAction(CLIPBOARD)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        fun files(context: Context, uris: List<Uri>) = Intent(context, SendActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
     }
 }
 
@@ -132,6 +136,7 @@ class SendTile : TileService() {
     override fun onStartListening() {
         qsTile?.run {
             state = if (link.state.status == Status.CONNECTED && !link.state.paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            subtitle = "Send clipboard"
             updateTile()
         }
     }

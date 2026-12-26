@@ -40,12 +40,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         popover.behavior = .transient
         popover.delegate = self
         model.onChange = { [weak self] in self?.updateIcon() }
+        model.onFolderChosen = { [weak self] in self?.open() }
         updateIcon()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.model.hub.start() }
         }
         model.start()
-        if model.hub.link == .unpaired {
+        model.updater.isIdle = { [weak self] in self.map { !$0.popover.isShown && $0.welcome == nil && !$0.model.choosingFolder && !$0.model.hub.isBusy } ?? false }
+        model.updater.start()
+        if model.hub.link == .unpaired, !CommandLine.arguments.contains("--updated") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.model.welcomed ? self.open() : self.openWelcome() }
         }
     }

@@ -63,7 +63,7 @@ Copy text or an image on your Mac and paste it on your phone. Files land in Down
 <td width="50%" valign="top">
 
 ### 📱 Phone to Mac: one tap
-Tap **Send to Mac** in Quick Settings, on selected text, or in the Share menu. Then press Cmd+V on your Mac.
+For text, tap the **Twining** tile in Quick Settings, or **Send to computer** on selected text, then press Cmd+V on your Mac. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
 
 </td>
 </tr>
@@ -71,7 +71,7 @@ Tap **Send to Mac** in Quick Settings, on selected text, or in the Share menu. T
 <td width="50%" valign="top">
 
 ### 📂 Files of any size
-Drag a file onto the Twining panel. If your Wi-Fi drops halfway, it carries on from where it stopped.
+Drag a file onto the Twining panel, or tap **Send files** on your phone. If your Wi-Fi drops halfway, it carries on from where it stopped.
 
 </td>
 <td width="50%" valign="top">
@@ -91,7 +91,7 @@ The two strands twine when you're connected, relax when you pause, and part when
 <tr>
 <td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-intro.png" alt="Phone showing the Twining intro, with two threads twined together" width="100%"><br><sub><b>Hello:</b> a 10-second intro, with music</sub></td>
 <td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-received.png" alt="Phone with the address copied on the Mac in its clipboard" width="100%"><br><sub><b>Received:</b> an address copied on the Mac, ready to paste</sub></td>
-<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-tile.png" alt="Android Quick Settings with a Send to Mac tile" width="100%"><br><sub><b>One tap:</b> Send to Mac, from Quick Settings</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-tile.png" alt="Android Quick Settings with a Twining tile" width="100%"><br><sub><b>One tap:</b> send your clipboard, from Quick Settings</sub></td>
 </tr>
 <tr>
 <td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-sending.png" alt="Phone sending a 315 MB video to the Mac" width="100%"><br><sub><b>Sending:</b> a big video, with live progress</sub></td>
@@ -115,6 +115,7 @@ The two strands twine when you're connected, relax when you pause, and part when
 - **It's encrypted**, and only the phone you paired can connect.
 - **There's no account and no cloud.** Twining keeps no history of what you copy.
 - **Passwords are skipped** when your password manager marks them as private, as most do.
+- **Updates are checked.** Once a day Twining asks GitHub whether there's a new version. Nothing about you or your files is sent, and you can switch it off in Settings.
 - **Pause any time.** Anything you copy while paused is never sent.
 
 ## 💬 Questions
@@ -125,11 +126,20 @@ Android doesn't let apps read what you copy in the background. One tap is the le
 **They won't connect. What should I check?**
 Make sure both are on the same Wi-Fi. Some office, hotel and guest networks keep devices apart. Your phone's hotspot works instead.
 
+**Where do my files go?**
+To Downloads, on both devices. You can pick another folder in Settings.
+
+**How do updates work?**
+Twining updates itself when you aren't using it. Your phone asks once for permission to install, and phones older than Android 12 ask every time. If you have version 1.0, install this one by hand first.
+
+**How do I unpair?**
+Open Settings in the app and choose Unpair. If the other device is off or away, unpair on that one too.
+
 **I copied a big file and it didn't send.**
 Files over 25 MB wait for you to click Send, so a large video never goes by accident.
 
 **Does it need the internet?**
-Only the first time you scan, so your phone can fetch its code scanner. After that, just Wi-Fi.
+Not for sharing. That only needs Wi-Fi. Your phone goes online the first time you scan, to fetch its code scanner, and both apps check for updates once a day unless you switch that off.
 
 **Can I send a folder?**
 Not yet. Compress it to a zip first.

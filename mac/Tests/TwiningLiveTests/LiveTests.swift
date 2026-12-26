@@ -35,6 +35,42 @@ final class LiveTests: XCTestCase {
         try await until("still connected") { model.hub.link == .connected }
         try render(model, "2-connected")
 
+        model.showSettings = true
+        try render(model, "2-settings")
+        model.showSettings = false
+
+        // Send files on the phone: the photo is saved, and can be pasted as a picture or as a file.
+        let tap = out.appendingPathComponent("tap.sh")
+        try """
+        for i in 1 2 3; do
+          uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+          at=$(sed 's/></>\\n</g' /sdcard/ui.xml | grep -iF "$1" | head -1 | sed -n 's/.*bounds="\\[\\([0-9]*\\),\\([0-9]*\\)\\]\\[\\([0-9]*\\),\\([0-9]*\\)\\]".*/\\1 \\2 \\3 \\4/p')
+          [ -n "$at" ] && break
+          sleep 0.5
+        done
+        set -- $at
+        input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+        """.write(to: tap, atomically: true, encoding: .utf8)
+        adb("push '\(tap.path)' /data/local/tmp/tap.sh")
+        adb("push '\(shot.path)' /sdcard/Download/shared.png")
+        adb("shell content call --uri content://media --method scan_volume --arg external_primary")
+        adb("shell input tap 940 196") // Skip the intro
+        try await Task.sleep(for: .seconds(4))
+        adb("shell input tap 540 2185") // Start using Twining
+        try await Task.sleep(for: .seconds(1))
+        adb("exec-out screencap -p", to: "phone-main.png")
+        let folder = out.appendingPathComponent("Chosen folder")
+        model.save(to: folder)
+        adb("shell sh /data/local/tmp/tap.sh 'Send files'")
+        try await Task.sleep(for: .seconds(1.5))
+        adb("exec-out screencap -p", to: "phone-picker.png")
+        adb("shell sh /data/local/tmp/tap.sh shared.png")
+        try await until("photo saved") { model.hub.last?.url != nil }
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent("shared.png")), try Data(contentsOf: shot))
+        try await until("photo copied") { self.board.data(forType: .png) != nil }
+        XCTAssertEqual((board.readObjects(forClasses: [NSURL.self]) as? [URL])?.first?.lastPathComponent, "shared.png")
+        try render(model, "2-photo")
+
         // Copy on the Mac.
         adb("shell input keyevent HOME")
         copy { $0.setString("copied on the mac", forType: .string) }
@@ -64,6 +100,7 @@ final class LiveTests: XCTestCase {
         copy { $0.setString("private", forType: .string) }
         try await Task.sleep(for: .seconds(1))
         try render(model, "4-paused")
+        XCTAssertTrue(try Model().hub.paused, "a restart keeps it paused")
         model.hub.setPaused(false)
         try await Task.sleep(for: .seconds(1.2))
         XCTAssertEqual(model.hub.last, before, "a copy made while paused is not sent")
@@ -127,6 +164,7 @@ final class LiveTests: XCTestCase {
             w.appearance = NSAppearance(named: look)
             w.contentView = host
             w.setContentSize(host.fittingSize)
+            if ProcessInfo.processInfo.environment["TWINING_SCREEN"] != nil, suffix.isEmpty, name != "1-pairing" { try photograph(w, name) }
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
@@ -136,6 +174,20 @@ final class LiveTests: XCTestCase {
             url = url ?? u
         }
         return url
+    }
+
+    /// Glass is only drawn on a real screen, so TWINING_SCREEN=1 also shows each panel for a moment and photographs it.
+    private func photograph(_ w: NSWindow, _ name: String) throws {
+        w.setFrameOrigin(.init(x: 200, y: 300))
+        w.level = .floating
+        w.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "-o", "-l", "\(w.windowNumber)", out.appendingPathComponent("screen-\(name).png").path]
+        try p.run()
+        p.waitUntilExit()
+        w.orderOut(nil)
     }
 
     private func adb(_ args: String, to file: String? = nil) {

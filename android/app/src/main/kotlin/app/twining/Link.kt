@@ -53,10 +53,18 @@ class Link(private val context: Context) {
 
     /** Set by the service: called on the main thread after every state change. */
     var onState: (State) -> Unit = {}
-    var onFile: (name: String, uri: Uri) -> Unit = { _, _ -> }
+    var onFile: (name: String, uri: Uri, place: String) -> Unit = { _, _, _ -> }
 
     /** True while the app's screen is open: retry quickly instead of backing off to save battery. */
     @Volatile var watched = false
+        set(v) {
+            field = v
+            leftAt = SystemClock.elapsedRealtime()
+        }
+    private var leftAt = -REST
+
+    /** Nobody is in the app, or in a picker or scanner it opened, and nothing is on its way. */
+    val resting get() = !watched && state.moving == null && outbox.isEmpty() && SystemClock.elapsedRealtime() - leftAt > REST
 
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
@@ -309,10 +317,10 @@ class Link(private val context: Context) {
         val conn = openFiles("down") ?: return
         try {
             while (Transfer.receive(conn, partials, progress(false)) { part, name, _ ->
-                    val uri = inbox.file(part, name)
+                    val (uri, place) = inbox.file(part, name)
                     val size = part.length()
                     update { it.copy(last = Item("file", name, size, false), moving = null, notice = null) }
-                    main.post { onFile(name, uri); Buzz.tick(context) }
+                    main.post { onFile(name, uri, place); Buzz.tick(context) }
                 }) Unit
         } catch (e: DamagedException) {
             notice("A file arrived damaged and was discarded. Send it again.")
@@ -404,6 +412,7 @@ class Link(private val context: Context) {
     }
 
     private companion object {
+        val REST = BuildConfig.REST_SECONDS * 1000L
         val WAITS = longArrayOf(1, 2, 5, 10, 30, 60, 300)
     }
 }
