@@ -71,7 +71,7 @@ The listener must have its pairing screen open, which is what lets an unknown ce
 7. When its own person has agreed and `match` has arrived, the listener stores the dialer, then sends `{"t":"paired"}`
 8. On `paired` the dialer stores the listener and connects normally
 
-Closing the connection, or 2 minutes, means no. Test vector: listener fingerprint 32 bytes of `11`, dialer 32 bytes of `22`, `A` 32 bytes of `33`, `B` 32 bytes of `44` gives `650758`.
+Closing the connection, or 2 minutes, means no. However an attempt ends, the listener stops accepting new ones until its screen shows a new code. Test vector: listener fingerprint 32 bytes of `11`, dialer 32 bytes of `22`, `A` 32 bytes of `33`, `B` 32 bytes of `44` gives `650758`.
 
 One attempt at a time; others get `{"t":"denied"}`. If two computers pick each other, the one with the lower fingerprint stays the dialer: it denies the other's attempt, and the other drops its own and accepts. Pairing again with a known device replaces its entry, including which side connects.
 

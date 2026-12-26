@@ -111,6 +111,7 @@ impl Hub {
         self.change(|s| {
             if s.attempt.as_ref().is_some_and(|a| a.n == mine.n) {
                 s.attempt = None;
+                self.gate.close_pairing();
                 s.pairing = why.map_or(Pairing::Idle, |w| Pairing::Failed { why: w.into() });
             }
         });

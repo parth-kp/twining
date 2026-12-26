@@ -212,8 +212,8 @@ async fn saying_no_pairs_nothing() {
     let to = b.address().await;
     a.hub.pair_address(&to);
     until("closed screen", || matches!(a.hub.snapshot().pairing, Pairing::Failed { .. })).await;
-    b.hub.open_pairing().unwrap();
     for no in [&a, &b] {
+        b.hub.open_pairing().unwrap();
         let other = if Arc::ptr_eq(&no.hub, &a.hub) { &b } else { &a };
         a.hub.pair_address(&to);
         until("digits", || a.digits().is_some() && b.digits().is_some()).await;

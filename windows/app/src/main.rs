@@ -193,7 +193,7 @@ impl Twining {
                 self.hub.close_pairing();
                 self.hub.stop_pairing();
             }
-        } else if s.code.as_ref().is_none_or(|c| c.1.elapsed() > LIFETIME - Duration::from_secs(5)) {
+        } else if !self.hub.accepts_pairing() && snap.port.is_some() || s.code.as_ref().is_none_or(|c| c.1.elapsed() > LIFETIME - Duration::from_secs(5)) {
             s.code = self.hub.open_pairing().and_then(|link| {
                 let q = qrcode::QrCode::with_error_correction_level(link, qrcode::EcLevel::L).ok()?;
                 let bits = q.to_colors().iter().map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' }).collect();

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     let popover = NSPopover()
     private(set) var welcome: NSWindow?
     private var show: Show?
+    private var leaving = false
 
     func applicationDidFinishLaunching(_: Notification) {
         do { model = try Model() } catch {
@@ -42,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         model.onChange = { [weak self] in
             self?.updateIcon()
             self?.keepOpen()
+            self?.leaveIntro()
         }
         model.onFolderChosen = { [weak self] in self?.open() }
         updateIcon()
@@ -114,7 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         welcome = nil
         w.contentView = nil
         model.welcomed = true
-        model.panelClosed()
+        if !leaving { model.panelClosed() }
+        leaving = false
     }
 
     private func open() {
@@ -131,6 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     func popoverDidClose(_: Notification) {
         popover.contentViewController = nil
         model.panelClosed()
+    }
+
+    /// The intro can't show the numbers to compare, so it makes way for the panel.
+    private func leaveIntro() {
+        guard case .compare = model.hub.pairing, welcome != nil, !leaving else { return }
+        leaving = true
+        finishWelcome()
     }
 
     /// Pairing brings up system questions, which would otherwise close the panel and stop the pairing.

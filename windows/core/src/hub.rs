@@ -445,6 +445,11 @@ impl Hub {
         Some(net::pair_link(&net::hosts(), port, &self.id.fingerprint, &self.gate.open_pairing(Instant::now()), &name))
     }
 
+    /// False once a code was used, even while it is still on screen.
+    pub fn accepts_pairing(&self) -> bool {
+        self.gate.is_open(Instant::now())
+    }
+
     pub fn close_pairing(&self) {
         self.gate.close_pairing();
     }
