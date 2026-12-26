@@ -27,7 +27,7 @@ def scan(name, seconds):
     while time.time() < end:
         img = shot(name)
         for k in (1, 2, 3):
-            text, *_ = cv2.QRCodeDetector().detectAndDecode(cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST))
+            text, *_ = cv2.QRCodeDetectorAruco().detectAndDecode(cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST))
             if text.startswith("twining://pair?"):
                 return dict(re.findall(r"[?&](\w)=([^&]*)", text))
         time.sleep(0.5)
