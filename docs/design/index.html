@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Twining app design</title>
+<meta name="claude:search" content="Interactive design prototype for Twining, a clipboard and file sharing app between a Mac menu bar and an Android phone. Copy text, a photo or a file on one device and watch it travel along two twined strands to the other. Shows pairing, connected, paused and not-found states on a cobalt ground, plus icon, colour and motion specs.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1030);--ink:light-dark(#10143a,#f1f3ff);--soft:light-dark(#555a7c,#aab0d6);
+--field:light-dark(#2746e8,#16238c);--mac:light-dark(#2746e8,#8ea2ff);--phone:light-dark(#f0522b,#ff8a68);
+--glass:light-dark(rgba(250,251,255,.86),rgba(28,32,66,.84));--card:light-dark(#fff,#2a2f58);--line:light-dark(#10143a1f,#ffffff24);
+--app:light-dark(#f5f6fd,#13173a);--btn:light-dark(#2746e8,#aab8ff);--btnink:light-dark(#fff,#0c1030);--wall:light-dark(#b9c6ff,#28348f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.05;letter-spacing:-.025em}
+h2{font-size:clamp(1.6rem,3.4vw,2.2rem);line-height:1.1;letter-spacing:-.02em}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+.top{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:end;justify-content:space-between}.top p,.lead{color:var(--soft);max-width:56ch;margin-top:8px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation;transition:transform .1s ease-out}
+button:active{transform:scale(.97)}:focus-visible{outline:3px solid var(--phone);outline-offset:2px}
+.seg{display:flex;background:var(--line);border-radius:13px;padding:3px}.seg button{min-height:44px;padding:0 16px;border-radius:10px;font-weight:550;font-size:15px}
+.seg [aria-pressed=true]{background:light-dark(#fff,#4d5699);box-shadow:0 1px 4px #0003}
+.stage{background:var(--field);position:relative}
+#live{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 272px;gap:clamp(90px,12vw,170px);align-items:center;max-width:1180px;margin:auto}
+#wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.chip{position:absolute;left:-23px;top:-23px;width:46px;height:46px;border-radius:14px;background:#fff;color:#2746e8;display:grid;place-items:center;box-shadow:0 8px 22px #0005;pointer-events:none;z-index:5}
+svg{display:block}.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mac{container-type:inline-size;border-radius:20px;background:#0b0d1c;padding:9px;box-shadow:0 30px 60px #0005}
+.scr{background:var(--wall);border-radius:12px;overflow:hidden;min-height:500px}
+.bar{display:flex;gap:16px;align-items:center;height:32px;padding:0 12px;font-size:13px;background:var(--glass)}.bar b+span{margin-right:auto}
+.bar .on{background:var(--line);border-radius:6px;padding:3px 9px}.bar svg{width:26px;height:16px}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;padding:8px 8px 16px 16px;align-items:start}
+@container(max-width:600px){.desk{grid-template-columns:minmax(0,1fr);padding:8px}.desk .panel{order:-1;width:100%;max-width:300px;justify-self:end}.bar span.h{display:none}}
+.win{background:var(--card);border-radius:14px;box-shadow:0 14px 34px #0003;padding:14px;margin-top:22px}
+.win h3{font-size:14px;margin-bottom:8px}.win>p{font-size:13px;color:var(--soft);margin-top:8px}
+.src{display:flex;gap:12px;align-items:center;width:100%;text-align:start;padding:9px 8px;border-radius:10px;min-height:56px;font-size:14px;line-height:1.3}
+.src:hover{background:var(--line)}.src small,.item small{display:block;color:var(--soft);font-size:13px}
+.src.file{touch-action:none;cursor:grab}.src.drag{position:relative;z-index:9;background:var(--card);box-shadow:0 14px 34px #0005;opacity:.92;cursor:grabbing}
+.th{flex:none;width:40px;height:40px;border-radius:9px;display:grid;place-items:center;background:var(--line);color:var(--mac);overflow:hidden}
+.panel{background:var(--glass);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);border-radius:18px;padding:14px;box-shadow:0 18px 44px #0004,inset 0 1px 0 #ffffff55;font-size:14px;transform-origin:80% 0}
+.hd{display:flex;justify-content:space-between;align-items:center;font-weight:650;font-size:15px;min-height:34px}
+.rnd{width:34px;height:34px;border-radius:50%;background:var(--line);display:grid;place-items:center;position:relative}.rnd::after{content:"";position:absolute;inset:-5px}.rnd .i{width:17px;height:17px}
+.tw{width:100%;height:56px;overflow:visible}.ends{display:flex;justify-content:space-between;font-size:13px;font-weight:550}.st{text-align:center;font-weight:600;margin:2px 0 12px}.st small{display:block;font-weight:400;color:var(--soft);font-size:13px;line-height:1.35;margin-top:3px}
+.item{display:flex;gap:11px;align-items:center;background:var(--card);border-radius:13px;padding:10px;line-height:1.3}.item>div:nth-child(2){flex:1;overflow-wrap:anywhere}
+.item .ok{color:var(--mac)}.pb{height:5px;border-radius:3px;background:var(--line);margin-top:7px;overflow:hidden}.pb i{display:block;height:100%;background:var(--phone);transform-origin:0 0}
+.drop{border:1.5px dashed var(--soft);border-radius:13px;text-align:center;padding:15px 8px;margin-top:10px;color:var(--soft);font-size:13px;transition:background .15s,transform .2s}
+.drop.over{background:var(--btn);color:var(--btnink);border-color:transparent;transform:scale(1.03)}
+.ft{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:13px}.ft button{min-height:36px;padding:0 6px;border-radius:8px}
+.sw{display:flex;align-items:center;gap:8px}.sw i{width:34px;height:20px;border-radius:10px;background:var(--soft);padding:2px;transition:background .2s}.sw i::after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .25s}.sw[aria-checked=true] i{background:var(--btn)}.sw[aria-checked=true] i::after{transform:translateX(14px)}
+.qr{background:#fff;border-radius:14px;padding:12px;width:190px;margin:8px auto 12px}
+.big{width:100%;min-height:54px;border-radius:27px;background:var(--btn);color:var(--btnink);font-weight:650;font-size:16px}.big:disabled{opacity:.45;cursor:default}
+.ph{background:#0b0d1c;border-radius:42px;padding:9px;box-shadow:0 30px 60px #0006;width:272px;max-width:100%;justify-self:center}
+.ps{background:var(--app);border-radius:34px;min-height:540px;padding:12px 16px 10px;display:flex;flex-direction:column;font-size:14px}
+.sb{display:flex;justify-content:space-between;font-size:13px;font-weight:550;padding:0 8px 12px}.ps .tw{height:92px}.ps .sp{flex:1}.item .pt{letter-spacing:-.01em}.pal figcaption{color:var(--ink)}.ps .hd{font-size:20px;letter-spacing:-.01em}
+.txt{background:none;min-height:46px;width:100%;color:var(--mac);font-weight:600}.nav{width:96px;height:4px;border-radius:2px;background:var(--ink);opacity:.6;margin:8px auto 0}
+.vf{flex:1;border-radius:24px;background:#0b0d1c;display:grid;place-items:center;margin:14px 0;color:#fff}.vf svg{width:120px;stroke:#fff}
+.hint{color:#fff;text-align:center;max-width:1180px;margin:26px auto 0;font-size:15px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px 22px;margin-top:26px;align-items:start}.row figure{margin:0}figcaption{margin-top:12px;font-size:15px;color:var(--soft)}figcaption b{color:var(--ink);display:block}
+.pal{background:var(--wall)}
+.fr{background:var(--app);border-radius:22px;padding:16px;font-size:14px}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tiles div{border-radius:20px;background:var(--line);padding:14px;display:flex;gap:9px;align-items:center;font-size:13px;font-weight:600}.tiles .hot{background:var(--btn);color:var(--btnink)}
+.sel{background:var(--card);border-radius:22px;box-shadow:0 6px 18px #0003;display:inline-flex;font-size:14px;font-weight:550;margin-bottom:10px;max-width:100%}.sel span{padding:9px 11px}.sel span:last-child{color:var(--mac)}mark{background:light-dark(#c8d2ff,#4456c4);color:inherit}
+.acts{display:flex;gap:22px;color:var(--mac);font-weight:600;margin-top:10px}
+.spec{display:grid;grid-template-columns:200px minmax(0,1fr);gap:36px clamp(28px,5vw,72px);align-items:center;margin-top:26px}.ico{width:200px;height:200px;border-radius:46px;background:linear-gradient(#4a68ff,#2140dc);display:grid;place-items:center}.ico svg{width:150px;height:110px;overflow:visible}
+dl{margin:0;display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr);gap:12px 20px}dt{font-weight:650}dd{margin:0;color:var(--soft)}.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:5px}
+@media(max-width:860px){#live{grid-template-columns:minmax(0,1fr);gap:120px}.spec{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.seg{width:100%}.seg button{flex:1;padding:0 6px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-transparency:reduce){.panel,.bar{background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-contrast:more){.panel,.item,.win{background:var(--card);border:1.5px solid var(--ink)}}
+</style></head><body>
+<header class="band"><div class="in top"><div><h1>Twining</h1><p>Copy on one, paste on the other. Try it: click anything in Notes, drag the PDF onto the panel, or send from the phone.</p></div>
+<div class="seg" id="seg" role="group" aria-label="App state"><button data-m="pair">Pairing</button><button data-m="on">Connected</button><button data-m="off">Not found</button></div></div></header>
+<main>
+<section class="band stage" aria-label="Working prototype"><div id="live">
+<svg id="wire" aria-hidden="true"></svg>
+<div class="mac" id="mac"><div class="scr"><div class="bar"><b>Notes</b><span class="h">File&ensp; Edit&ensp; View</span><span class="on"><svg class="tw m" viewBox="0 0 26 16" aria-label="Twining menu bar icon"></svg></span><span>9:41</span></div>
+<div class="desk"><div class="win"><h3>Trip notes</h3><div id="srcs"></div><p>Click to copy. Drag the PDF to the panel.</p></div><div class="panel" id="panel"></div></div></div></div>
+<div class="ph" id="ph"><div class="ps" id="phone"></div></div>
+</div><p class="hint" id="hint" role="status">Sample content. Everything here is simulated.</p></section>
+<section class="band pal"><div class="in"><h2>Every state says what to do next</h2><div class="row" id="gal" inert></div></div></section>
+<section class="band"><div class="in"><h2>One tap from anywhere on Android</h2><p class="lead">Android stops apps from reading the clipboard in the background, so sending to the Mac takes a tap. These keep it within reach without opening the app.</p><div class="row" id="taps" inert></div></div></section>
+<section class="band" style="padding-top:0"><div class="in"><h2>Two strands, one thread</h2><div class="spec"><div class="ico"><svg class="tw ic" viewBox="0 0 150 110" aria-label="App icon"></svg></div>
+<dl><dt>Status</dt><dd>Twined when connected, relaxed when paused, broken when the other device is missing. Text always says the same thing.</dd>
+<dt>Colour</dt><dd><span class="dot" style="background:var(--mac)"></span>Mac &ensp;<span class="dot" style="background:var(--phone)"></span>Phone. Everything else stays neutral.</dd>
+<dt>Type</dt><dd>San Francisco on Mac, Roboto on Android. Both follow the system text size.</dd>
+<dt>Motion</dt><dd>Critically damped springs, 0.4 s response, with no bounce. Only a dropped file gets a slight one. Any motion can be interrupted.</dd>
+<dt>Idle</dt><dd>Nothing moves unless something is happening, which keeps battery and CPU use down.</dd>
+<dt>Touch</dt><dd>Buttons respond on press. The phone gives one light tick when an item arrives.</dd>
+<dt>Accessibility</dt><dd>Reduce Motion swaps travel for a fade. Reduce Transparency makes the panel solid.</dd></dl></div></div></section>
+</main>
+<script>{
+const $=s=>document.querySelector(s),calm=matchMedia('(prefers-reduced-motion:reduce)');
+const P={text:'M5 6h14M12 6v13M9 19h6',image:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',file:'M7 3h7l4 4v14H7zM14 3v4h4',pause:'M9 6v12M15 6v12',play:'M8 5l11 7-11 7z',ok:'M5 12l5 5 9-10',x:'M7 7l10 10M17 7L7 17',send:'M12 19V5M6 11l6-6 6 6',scan:'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const pic='<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><path fill="#ffb59f" d="M0 0h40v40H0z"/><circle cx="28" cy="13" r="5" fill="#fff3e4"/><path fill="#7d8ff5" d="M0 27 13 14l12 14 6-6 9 9v9H0z"/><path fill="#2746e8" d="M0 34q12-8 22-2t18-2v10H0z"/></svg>';
+const th=k=>`<span class="th">${k=='image'?pic:ic(k)}</span>`;
+const IT={text:{k:'text',n:'Hotel address',s:'Text'},image:{k:'image',n:'Harbour.jpg',s:'1.2 MB'},file:{k:'file',n:'Itinerary.pdf',s:'48 MB',mb:48},back:{k:'text',n:'Gate B14, boards 18:20',s:'Text'}};
+const S={mode:'on',paused:false,login:true,last:{...IT.image,dir:1},xfer:null};
+const label=s=>s.mode=='off'?"Can't find your ":s.paused?'Paused':'Connected';
+const strand='<svg class="tw" viewBox="0 0 260 56" aria-hidden="true"></svg>';
+const item=(s,mac)=>{const x=s.xfer||s.last,out=mac==(x.dir==1);return `<div class="item">${th(x.k)}<div>${x.n}<small class="pt">${s.xfer?prog(s.xfer):`${x.s} · ${out?'Sent':'Received'} just now`}</small>${s.xfer?`<div class="pb"><i style="transform:scaleX(${s.xfer.p})"></i></div>`:''}</div>${s.xfer?`<button class="rnd" data-a="cancel" aria-label="Cancel transfer">${ic('x')}</button>`:`<span class="ok">${ic('ok')}</span>`}</div>`};
+const prog=x=>`${Math.round(x.p*x.mb)}/${x.mb} MB, 16 MB/s`;
+const status=(s,mac)=>`<p class="st">${s.mode=='off'?`Can't find your ${mac?'phone':'Mac'}<small>Check both are on the same Wi-Fi. Twining reconnects by itself.</small>`:s.paused?'Paused<small>Nothing is being shared.</small>':'Connected'}</p>`;
+const head=s=>`<div class="hd"><span>Twining</span>${s.mode=='on'?`<button class="rnd" data-a="pause" aria-label="${s.paused?'Resume':'Pause'} sharing">${ic(s.paused?'play':'pause')}</button>`:''}</div>`;
+const qr=()=>{let r='',n=25,f=(x,y)=>[[0,0],[18,0],[0,18]].find(([a,b])=>x>=a&&x<a+7&&y>=b&&y<b+7),h=7;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const q=f(x,y);h=(h*1103515245+12345)%2147483648;let on=(h>>16)&1;if(q){const a=x-q[0],b=y-q[1];on=a==0||b==0||a==6||b==6||(a>1&&a<5&&b>1&&b<5)}else if((x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16))on=0;if(on)r+=`M${x} ${y}h1v1h-1z`}return `<svg viewBox="0 0 25 25" role="img" aria-label="Sample pairing code"><path fill="#10143a" d="${r}"/></svg>`};
+const panel=s=>s.mode=='pair'?`${head(s)}<div class="qr">${qr()}</div><p class="st">Scan with Twining on your phone<small>This code works once and expires in 2 minutes.</small></p>`:
+`${head(s)}${strand}<div class="ends"><span>Mac</span><span>Phone</span></div>${status(s,true)}${s.mode=='on'?item(s,true)+`<div class="drop">Drop files to send</div>`:''}<div class="ft"><button class="sw" role="switch" aria-checked="${s.login}" data-a="login"><i></i>Open at login</button><button data-a="unpair">Unpair</button></div>`;
+const phone=s=>`<div class="sb"><span>9:41</span><span>Wi-Fi</span></div>${head(s)}`+(s.mode=='pair'?`<div class="vf">${ic('scan')}</div><p class="st">Pair with your Mac<small>Open Twining in the Mac menu bar, then scan the code.</small></p><button class="big" data-a="scan">Scan code</button>`:
+`${strand}<div class="ends"><span>Mac</span><span>Phone</span></div>${status(s,false)}${s.mode=='on'?item(s,false):''}<div class="sp"></div><button class="big" data-a="send" ${s.mode!='on'||s.paused?'disabled':''}>Send clipboard</button><button class="txt" data-a="tile">Add quick tile</button>`)+'<div class="nav"></div>';
+const twist=s=>({k:s.mode=='on'&&!s.paused?1:0,g:s.mode=='on'?0:1});
+
+const strandPath=(x0,y0,x1,y1,A,n,k,sg,a=0,b=1)=>{const L=Math.hypot(x1-x0,y1-y0)||1,nx=-(y1-y0)/L,ny=(x1-x0)/L;let d='';for(let i=0;i<=60;i++){const t=a+(b-a)*i/60,o=sg*A*(k*Math.sin(n*Math.PI*t)+(1-k)*.55*Math.sin(Math.PI*t));d+=(i?'L':'M')+(x0+(x1-x0)*t+nx*o).toFixed(1)+' '+(y0+(y1-y0)*t+ny*o).toFixed(1)}return d};
+const draw=(el,x0,y0,x1,y1,A,n,w,c1,c2,v,bead)=>{const cut=.5-.16*v.g,seg=(c,sg,a,b)=>`<path d="${strandPath(x0,y0,x1,y1,A,n,v.k,sg,a,b)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`,both=(c,sg)=>v.g>.02?seg(c,sg,0,cut)+seg(c,sg,1-cut,1):seg(c,sg,0,1);
+let h=both(c1,1)+both(c2,-1);if(v.k>.5&&v.g<.02)for(let i=1;i<n;i+=2)h+=seg(c1,1,(i-.3)/n,(i+.3)/n);
+if(bead!=null)h+=`<circle cx="${x0+(x1-x0)*bead}" cy="${y0+(y1-y0)*bead}" r="${w*2.3}" fill="${c2}" stroke="var(--card)" stroke-width="${w*.7}"/>`;el.innerHTML=h};
+const spring=(x,r=.4,z=1)=>({x,t:x,v:0,r,z,step(d){const w=2*Math.PI/this.r;for(let i=0;i<4;i++){this.v+=(-w*w*(this.x-this.t)-2*this.z*w*this.v)*d/4;this.x+=this.v*d/4}if(Math.abs(this.x-this.t)<.002&&Math.abs(this.v)<.01){this.x=this.t;this.v=0;return false}return true}});
+const K=spring(1,.55),G=spring(0,.5),beads=[];let raf=0,prev=0,dragS=null;
+const ends=()=>{const o=$('#live').getBoundingClientRect(),m=$('#mac').getBoundingClientRect(),p=$('#ph').getBoundingClientRect();return p.left>m.right?[m.right-o.left,p.top+p.height/2-o.top,p.left-o.left,p.top+p.height/2-o.top]:[p.left+p.width/2-o.left,m.bottom-o.top,p.left+p.width/2-o.left,p.top-o.top]};
+const paint=()=>{const v={k:K.x,g:G.x},e=ends(),b=beads[0]?beads[0].s.x:S.xfer?(S.xfer.dir==1?S.xfer.p:1-S.xfer.p):null;
+$('#wire').style.display=S.mode=='pair'?'none':'';draw($('#wire'),...e,19,4,6,'#fff','#ff8a68',v);
+for(const q of['#panel','#phone']){const el=$(q+' .tw');if(el)draw(el,6,28,254,28,17,4,4,'var(--mac)','var(--phone)',v,b)}
+draw($('.tw.m'),2,8,24,8,5.5,2,2,'currentColor','currentColor',v);
+for(const c of beads){const t=c.s.x;c.el.style.transform=`translate(${e[0]+(e[2]-e[0])*t}px,${e[1]+(e[3]-e[1])*t}px) scale(${.6+.4*Math.sin(Math.PI*Math.min(1,Math.max(0,t)))})`}};
+const tick=now=>{const d=Math.min(.032,(now-prev)/1000||.016);prev=now;let go=K.step(d);go=G.step(d)||go;
+for(const c of[...beads]){if(!c.s.step(d)||Math.abs(c.s.x-c.s.t)<.012){c.el.remove();beads.splice(beads.indexOf(c),1);c.done()}go=true}
+if(S.xfer){go=true;S.xfer.p=Math.min(1,S.xfer.p+d/3);document.querySelectorAll('#live .pb i').forEach(i=>i.style.transform=`scaleX(${S.xfer.p})`);document.querySelectorAll('#live .item .pt').forEach(i=>i.textContent=prog(S.xfer));if(S.xfer.p>=1){S.last=S.xfer;S.xfer=null;say(S.last.dir==1?'Itinerary.pdf is in Downloads on the phone.':'Saved to Downloads.');render()}}
+if(dragS){const a=dragS.x.step(d),b=dragS.y.step(d);dragS.el.style.transform=`translate(${dragS.x.x}px,${dragS.y.x}px)`;if(!a&&!b){dragS.el.style.transform='';dragS.el.classList.remove('drag');dragS=null}go=true}
+paint();raf=go?requestAnimationFrame(tick):0};
+const wake=()=>{if(!raf){prev=performance.now();raf=requestAnimationFrame(tick)}};
+const say=t=>$('#hint').textContent=t;
+const render=()=>{for(const[q,f]of[['#panel',panel],['#phone',phone]]){const el=$(q),a=el.contains(document.activeElement)&&document.activeElement.dataset.a;el.innerHTML=f(S);if(a)el.querySelector(`[data-a=${a}]`)?.focus()}
+document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==S.mode));const t=twist(S);K.t=t.k;G.t=t.g;if(calm.matches){K.x=t.k;G.x=t.g}paint();wake()};
+const ready=()=>{if(S.mode=='on'&&!S.paused)return true;say(S.mode=='pair'?'Pair the phone first: tap Scan code.':S.paused?'Paused. Press play to share again.':'The other device is out of reach. The latest copy goes across on reconnect.');return false};
+const send=(x,dir)=>{if(!ready())return;if(x.mb){if(S.xfer)return;S.xfer={...x,dir,p:0};say('Sending. You can keep copying while it runs.');return render()}
+const done=()=>{if(S.mode!='on')return;S.last={...x,dir};say(dir==1?(x.k=='image'?'Ready to paste on the phone, and saved to Pictures.':'Ready to paste on the phone.'):'Ready to paste on the Mac.');render()};
+if(calm.matches)return done();const el=document.createElement('div');el.className='chip';el.innerHTML=ic(x.k);$('#live').append(el);const s=spring(dir==1?0:1,.75);s.t=dir==1?1:0;beads.push({el,s,done});paint();wake()};
+$('#srcs').innerHTML=[['text','Hotel address','14 Quay Street, room 302'],['image','Harbour.jpg','Photo, 1.2 MB'],['file','Itinerary.pdf','PDF, 48 MB']].map(([k,n,s])=>`<button class="src ${k}" data-k="${k}">${th(k)}<span>${n}<small>${s}</small></span></button>`).join('');
+$('#seg').onclick=e=>{const m=e.target.dataset.m;if(!m)return;S.mode=m;S.paused=false;S.xfer=null;beads.splice(0).forEach(b=>b.el.remove());say({pair:'Tap Scan code on the phone to pair.',on:'Connected. Copy something.',off:'This is what you see when the Wi-Fi differs.'}[m]);render()};
+let moved=false;$('#srcs').onclick=e=>{const b=e.target.closest('.src');if(b&&!moved)send(IT[b.dataset.k],1);moved=false};
+$('#live').addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+if(a=='pause'){S.paused=!S.paused;S.xfer=null;say(S.paused?'Paused on both devices.':'Sharing again.')}
+if(a=='cancel'){S.xfer=null;say('Cancelled. Nothing was kept on the other device.')}
+if(a=='login')S.login=!S.login;if(a=='unpair'){S.mode='pair';S.xfer=null;say('Unpaired. Neither device can reach the other now.')}
+if(a=='scan'){S.mode='on';say('Paired. You only do this once.')}
+if(a=='tile')say('Android asks to add the Twining tile to Quick Settings.');
+if(a=='send')return send(IT.back,-1);render()});
+{const f=$('.src.file');let g=null;f.onpointerdown=e=>{moved=false;f.setPointerCapture(e.pointerId);const x=dragS?.x.x||0,y=dragS?.y.x||0;dragS=null;g={x:e.clientX-x,y:e.clientY-y,h:[[e.timeStamp,e.clientX,e.clientY]]}};
+const over=e=>{const d=$('#panel').getBoundingClientRect();return S.mode=='on'&&e.clientX>d.left&&e.clientX<d.right&&e.clientY>d.top&&e.clientY<d.bottom};
+f.onpointermove=e=>{if(!g)return;const x=e.clientX-g.x,y=e.clientY-g.y;if(!moved&&Math.hypot(x,y)<10)return;moved=true;f.classList.add('drag');f.style.transform=`translate(${x}px,${y}px)`;g.h.push([e.timeStamp,e.clientX,e.clientY]);if(g.h.length>5)g.h.shift();$('.drop')?.classList.toggle('over',over(e))};
+const up=e=>{if(!g)return;const a=g.h[0],z=g.h[g.h.length-1],dt=(z[0]-a[0])/1000||1,x=e.clientX-g.x,y=e.clientY-g.y,hit=moved&&e.type=='pointerup'&&over(e);g=null;$('.drop')?.classList.remove('over');if(!moved)return;
+const X=spring(x,.4,.8),Y=spring(y,.4,.8);X.t=Y.t=0;X.v=(z[1]-a[1])/dt;Y.v=(z[2]-a[2])/dt;if(calm.matches){f.style.transform='';f.classList.remove('drag')}else{dragS={el:f,x:X,y:Y};wake()}if(hit)send(IT.file,1)};f.onpointerup=up;f.onpointercancel=up}
+const base={mode:'on',paused:false,login:true,last:{...IT.image,dir:1},xfer:null};
+const gal=[[{...base,mode:'pair'},'First run','One code and one instruction. No account.'],[{...base,xfer:{...IT.file,dir:1,p:.62}},'Sending a file','Progress, speed and cancel. It resumes if Wi-Fi drops.'],[{...base,paused:true},'Paused','For moments when you copy something private.'],[{...base,mode:'off'},'Not found','Says what happened and what to check.']];
+$('#gal').innerHTML=gal.map(([s,b,t])=>`<figure><div class="panel">${panel(s)}</div><figcaption><b>${b}</b>${t}</figcaption></figure>`).join('');
+document.querySelectorAll('#gal figure').forEach((f,i)=>{const el=f.querySelector('.tw'),s=gal[i][0];if(el)draw(el,6,28,254,28,17,4,4,'var(--mac)','var(--phone)',twist(s),s.xfer?s.xfer.p:null)});
+$('#taps').innerHTML=[['<div class="tiles"><div>Wi-Fi</div><div>Bluetooth</div><div class="hot">'+ic('send')+'Send to Mac</div><div>Torch</div></div>','Quick Settings tile','Swipe down, tap, done.'],
+['<div class="sel"><span>Copy</span><span>Share</span><span>Send to Mac</span></div><p>Your flight leaves from <mark>Gate B14, boards 18:20</mark>. Please arrive early.</p>','Text selection','Skips the copy step altogether.'],
+['<div class="hd"><span>Twining</span><small style="font-weight:400">now</small></div><p>Itinerary.pdf received</p><div class="acts"><span>Open</span><span>Share</span></div>','Received file','Lands in Downloads, ready to open.']].map(([h,b,t])=>`<figure><div class="fr">${h}</div><figcaption><b>${b}</b>${t}</figcaption></figure>`).join('');
+draw($('.tw.ic'),14,55,136,55,34,2,15,'#fff','#ff8a68',{k:1,g:0});
+const ro=new ResizeObserver(paint);ro.observe($('#live'));render();
+}</script></body></html>
