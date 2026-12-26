@@ -198,6 +198,33 @@ class InteropTest {
         assertTrue(File(dir, "state/partial").listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun clearsAbandonedFiles() {
+        val parts = File(dir, "state/partial").apply { mkdirs() }
+        val old = File(parts, "old.part").apply { writeText("x"); setLastModified(System.currentTimeMillis() - 2 * 86_400_000L) }
+        val recent = File(parts, "recent.part").apply { writeText("x"); setLastModified(System.currentTimeMillis() - 3_600_000L) }
+        pair()
+        assertFalse("two days old", old.exists())
+        assertTrue("an hour old can still resume", recent.exists())
+        val c = dial(phone, "file", "up")
+        assertThrows(IOException::class.java) {
+            Transfer.send(source(Random(5).nextBytes(8_000_000)), c) { _, _, done, _ -> if (done > 4_000_000) { Thread.sleep(300); c.close() } }
+        }
+        Thread.sleep(300)
+        assertEquals("the unfinished upload is kept", 2, parts.listFiles()!!.size)
+        tell("unpair")
+        expect("STATE unpaired")
+        Thread.sleep(200)
+        assertTrue("nothing is left after unpairing", parts.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun phoneSweepsOnlyOldFiles() {
+        val parts = File(dir, "phone").apply { mkdirs() }
+        File(parts, "old.part").apply { writeText("x"); setLastModified(System.currentTimeMillis() - 2 * 86_400_000L) }
+        File(parts, "recent.part").writeText("x")
+        Transfer.sweep(parts)
+        assertEquals(listOf("recent.part"), parts.list()!!.toList())
+    }
+
     @Test fun pauseAndUnpair() {
         val seen = Seen()
         val ch = pair(seen)

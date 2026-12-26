@@ -59,6 +59,15 @@ enum Transfer {
     }
 
     /// Returns nil when the sender says bye.
+    /// Half-received files are kept so they can resume. After a day the sender isn't coming back for them.
+    static func sweep(_ partials: URL) {
+        let fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(at: partials, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let at = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if let at, at < Date().addingTimeInterval(-86_400) { try? fm.removeItem(at: f) }
+        }
+    }
+
     static func receive(on c: FrameConn, into dir: URL, partials: URL, progress: Progress) async throws -> URL? {
         let offer = try await c.next().header
         if offer.t == "bye" { return nil }

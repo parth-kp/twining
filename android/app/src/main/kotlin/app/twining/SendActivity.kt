@@ -18,6 +18,7 @@ import app.twining.core.Clip
 import app.twining.core.Source
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -91,9 +92,14 @@ class SendActivity : Activity() {
         if (fd.statSize >= 0 && runCatching { FileInputStream(fd.fileDescriptor).channel.position(0) }.isSuccess) {
             return Source(name, mime, fd.statSize) { FileInputStream(fd.fileDescriptor).also { it.channel.position(0) }.let(::KeepOpen) }
         }
-        val copy = File(File(cacheDir, "outgoing").apply { mkdirs() }, UUID.randomUUID().toString())
-        fd.use { FileInputStream(it.fileDescriptor).use { i -> copy.outputStream().use(i::copyTo) } }
-        return Source(name, mime, copy.length()) { copy.inputStream() }
+        val copy = File(outgoing(this).apply { mkdirs() }, UUID.randomUUID().toString())
+        try {
+            fd.use { FileInputStream(it.fileDescriptor).use { i -> copy.outputStream().use(i::copyTo) } }
+        } catch (e: IOException) {
+            copy.delete()
+            throw e
+        }
+        return Source(name, mime, copy.length(), release = { copy.delete() }) { copy.inputStream() }
     }
 
     /** Other apps can call this activity, so never let a link point at our own private files. */
@@ -125,6 +131,7 @@ class SendActivity : Activity() {
     companion object {
         private const val CLIPBOARD = "app.twining.CLIPBOARD"
         private const val MAX_IMAGE = 25_000_000L
+        fun outgoing(context: Context) = File(context.cacheDir, "outgoing")
         fun clipboard(context: Context) = Intent(context, SendActivity::class.java).setAction(CLIPBOARD)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         fun files(context: Context, uris: List<Uri>) = Intent(context, SendActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE)

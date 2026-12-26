@@ -11,7 +11,8 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-class Source(val name: String, val mime: String, val size: Long, val id: String = UUID.randomUUID().toString().uppercase(), val open: () -> InputStream)
+/** [release] runs once the file is sent or given up on. */
+class Source(val name: String, val mime: String, val size: Long, val id: String = UUID.randomUUID().toString().uppercase(), val release: () -> Unit = {}, val open: () -> InputStream)
 
 typealias Progress = (id: String, name: String, done: Long, total: Long) -> Unit
 
@@ -69,6 +70,12 @@ object Transfer {
             }
         }
         conn.send(header("end", "id" to src.id, "sha256" to hash.digest().hex()))
+    }
+
+    /** Half-received files are kept so they can resume. After a day the sender isn't coming back for them. */
+    fun sweep(partials: File) {
+        val old = System.currentTimeMillis() - 86_400_000
+        partials.listFiles()?.filter { it.lastModified() < old }?.forEach(File::delete)
     }
 
     /** Returns false when the sender says bye. [deliver] must move or copy the finished file out of [partials]. */

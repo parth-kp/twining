@@ -2,6 +2,7 @@ use crate::conn::FrameConn;
 use crate::frame::{Header, Result, WireError};
 use crate::{identity::hex, names};
 use sha2::{Digest, Sha256};
+use std::time::Duration;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -83,6 +84,20 @@ pub async fn send(f: &OutFile, c: &Arc<FrameConn>, progress: &Progress) -> Resul
 
 pub fn part(partials: &Path, id: &str) -> PathBuf {
     partials.join(format!("{id}.part"))
+}
+
+/// Half-received files are kept so they can resume. After a day the sender isn't coming back for them.
+pub fn sweep(partials: &Path) {
+    clear(partials, |age| age > Duration::from_secs(86_400));
+}
+
+pub fn clear(partials: &Path, unwanted: impl Fn(Duration) -> bool) {
+    for f in fs::read_dir(partials).into_iter().flatten().flatten() {
+        let age = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).unwrap_or_default();
+        if unwanted(age) {
+            let _ = fs::remove_file(f.path());
+        }
+    }
 }
 
 /// Returns None when the sender says bye.

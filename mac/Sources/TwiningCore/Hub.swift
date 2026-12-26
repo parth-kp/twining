@@ -66,7 +66,10 @@ public final class Hub {
         server.onConnection = { [weak self] c in Task { @MainActor in await self?.accept(c) } }
     }
 
-    public func start(port: UInt16? = nil) { server.start(port: port ?? Server.preferredPort) }
+    public func start(port: UInt16? = nil) {
+        Transfer.sweep(partials)
+        server.start(port: port ?? Server.preferredPort)
+    }
 
     // MARK: Pairing
 
@@ -86,6 +89,7 @@ public final class Hub {
     private func forget() {
         gate.forget()
         try? FileManager.default.removeItem(at: dir.appendingPathComponent("peer.json"))
+        try? FileManager.default.removeItem(at: partials)
         for (_, c) in channels where c !== clip { c.close() }
         channels = [:]
         clip = nil
@@ -214,6 +218,7 @@ public final class Hub {
     }
 
     private func runClip(_ c: FrameConn) async throws {
+        Transfer.sweep(partials)
         clip?.close()
         clip = c
         defer {

@@ -162,7 +162,7 @@ cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/Twi
 |---|---:|---|
 | Mac unit | 9 | Frames and limits, pairing rules, file names, key storage, update signatures |
 | Android unit | 3 | Pairing codes, file names |
-| Interop | 8 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause |
+| Interop | 10 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause, clearing leftovers |
 | Onboarding | 2 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
 | Live | 1 | The real Mac app and a real APK: scan, copy, picking a photo on the phone, files, pause, disconnect and catch up |
 

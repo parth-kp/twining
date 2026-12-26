@@ -173,6 +173,7 @@ impl Hub {
     }
 
     pub fn start(self: &Arc<Self>, port: Option<u16>, advertise: bool) {
+        transfer::sweep(&self.partials());
         let me = self.clone();
         self.rt.spawn(async move {
             let l = match TcpListener::bind(("0.0.0.0", port.unwrap_or(PORT))).await {
@@ -219,6 +220,7 @@ impl Hub {
         self.gate.forget();
         let _ = std::fs::remove_file(self.dir.join("peer.json"));
         self.mark_paused(false);
+        transfer::clear(&self.partials(), |_| true);
         self.change(|s| {
             let clip = s.clip.take();
             for c in s.channels.drain(..).filter(|c| !clip.as_ref().is_some_and(|k| Arc::ptr_eq(k, c))) {
@@ -366,6 +368,7 @@ impl Hub {
     }
 
     async fn run_clip(self: &Arc<Self>, c: &Arc<FrameConn>) -> Result<()> {
+        transfer::sweep(&self.partials());
         let (old, paused) = { let mut s = self.st(); (s.clip.replace(c.clone()), s.paused) };
         if let Some(old) = old {
             old.close();

@@ -10,6 +10,12 @@ import android.os.Vibrator
 class App : Application() {
     val link by lazy { Link(this) }
     val updater by lazy { Updater(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // The queue is only in memory, so copies from an earlier run will never be sent.
+        SendActivity.outgoing(this).deleteRecursively()
+    }
 }
 
 val Context.link get() = (applicationContext as App).link

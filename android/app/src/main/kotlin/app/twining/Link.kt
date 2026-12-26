@@ -86,6 +86,7 @@ class Link(private val context: Context) {
 
     init {
         mac?.let { m -> state = State(Status.SEARCHING, m.name) }
+        Transfer.sweep(partials)
     }
 
     val paired get() = mac != null
@@ -131,8 +132,9 @@ class Link(private val context: Context) {
 
     private fun forget() {
         store(null)
-        outbox.clear()
+        outbox.forEach(::drop)
         fileConn?.close()
+        partials.deleteRecursively()
         update { State() }
         nudge.release()
     }
@@ -260,7 +262,7 @@ class Link(private val context: Context) {
     fun cancelTransfer() {
         val m = state.moving ?: return
         val c = fileConn
-        if (m.outgoing) outbox.removeAll { it.id == m.id }
+        if (m.outgoing) outbox.filter { it.id == m.id }.forEach(::drop)
         cancelled = m.id
         thread {
             runCatching { c?.send(header("cancel", "id" to m.id)) }
@@ -279,6 +281,11 @@ class Link(private val context: Context) {
         return runCatching { dialer.open(m, h, p, "file", dir).first }.getOrNull()?.also { fileConn = it }
     }
 
+    private fun drop(s: Source) {
+        outbox.remove(s)
+        s.release()
+    }
+
     private fun drain() {
         if (outbox.isEmpty() || channel == null) return
         val conn = openFiles("up") ?: return
@@ -287,13 +294,13 @@ class Link(private val context: Context) {
                 val s = outbox.peek() ?: break
                 try {
                     Transfer.send(s, conn, progress(true))
-                    outbox.remove(s)
+                    drop(s)
                     update { it.copy(last = Item("file", s.name, s.size, true), moving = null, notice = null) }
                 } catch (e: CancelledException) {
-                    outbox.remove(s)
+                    drop(s)
                     break
                 } catch (e: DamagedException) {
-                    outbox.remove(s)
+                    drop(s)
                     notice("${s.name} changed while sending. Try again.")
                     break
                 }
@@ -302,7 +309,7 @@ class Link(private val context: Context) {
         } catch (_: IOException) {
             retryDrain()
         } catch (e: SecurityException) {
-            outbox.poll()?.let { notice("Can't read ${it.name}.") }
+            outbox.peek()?.let { drop(it); notice("Can't read ${it.name}.") }
         } finally {
             conn.close()
             fileConn = null
@@ -314,6 +321,7 @@ class Link(private val context: Context) {
     private fun retryDrain() = main.postDelayed({ files.execute(::drain) }, 2_000).let { }
 
     private fun pull() {
+        Transfer.sweep(partials)
         val conn = openFiles("down") ?: return
         try {
             while (Transfer.receive(conn, partials, progress(false)) { part, name, _ ->
