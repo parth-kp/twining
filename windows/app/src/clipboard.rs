@@ -66,7 +66,26 @@ mod windows {
         raw::register_format(name).map_or(0, |n| n.get())
     }
 
+    struct Picture {
+        dib: Vec<u8>,
+        png: Vec<u8>,
+    }
+
+    fn picture(data: &[u8]) -> Option<Picture> {
+        let img = image::load_from_memory(data).ok()?;
+        let mut png = Cursor::new(vec![]);
+        if data.starts_with(b"\x89PNG") { png = Cursor::new(data.to_vec()) } else { img.write_to(&mut png, ImageFormat::Png).ok()? }
+        let mut bmp = vec![];
+        DynamicImage::ImageRgb8(img.to_rgb8()).write_with_encoder(BmpEncoder::new(&mut bmp)).ok()?;
+        // A DIB is a BMP file without its 14-byte file header.
+        Some(Picture { dib: bmp.split_off(14), png: png.into_inner() })
+    }
+
     impl System {
+        fn add(&self, p: &Picture) -> bool {
+            raw::set_without_clear(CF_DIB, &p.dib).is_ok() & raw::set_without_clear(self.png, &p.png).is_ok()
+        }
+
         pub fn new() -> Self {
             System {
                 png: named("PNG"),
@@ -134,22 +153,24 @@ mod windows {
                 let Ok(_open) = Clipboard::new_attempts(10) else { return false };
                 return raw::set_string(&text).is_ok();
             }
-            let Ok(img) = image::load_from_memory(&clip.data) else { return false };
-            let mut png = Cursor::new(vec![]);
-            let mut bmp = vec![];
-            if clip.mime == "image/png" { png = Cursor::new(clip.data.clone()) } else if img.write_to(&mut png, ImageFormat::Png).is_err() { return false }
-            if DynamicImage::ImageRgb8(img.to_rgb8()).write_with_encoder(BmpEncoder::new(&mut bmp)).is_err() { return false }
+            let Some(pic) = picture(&clip.data) else { return false };
             let Ok(_open) = Clipboard::new_attempts(10) else { return false };
             let _ = raw::empty();
-            // A DIB is a BMP file without its 14-byte file header.
-            raw::set_without_clear(CF_DIB, &bmp[14..]).is_ok() & raw::set_without_clear(self.png, png.get_ref()).is_ok()
+            self.add(&pic)
         }
 
         fn write_files(&self, files: &[PathBuf]) -> bool {
             let names: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+            // The picture goes along with its file, so a photo pastes into a chat or document as well as into a folder.
+            let small = files.len() == 1 && files[0].metadata().is_ok_and(|m| m.len() <= 25_000_000);
+            let pic = small.then(|| std::fs::read(&files[0]).ok().and_then(|d| picture(&d))).flatten();
             let Ok(_open) = Clipboard::new_attempts(10) else { return false };
             let _ = raw::empty();
-            raw::set_file_list_with::<NoClear>(&names, NoClear).is_ok()
+            let ok = raw::set_file_list_with::<NoClear>(&names, NoClear).is_ok();
+            if let Some(p) = pic {
+                self.add(&p);
+            }
+            ok
         }
     }
 
@@ -191,6 +212,12 @@ mod windows {
             std::fs::write(&file, "hi").unwrap();
             assert!(b.write_files(std::slice::from_ref(&file)));
             assert!(matches!(b.read(), Content::Files(f) if f == [file]));
+
+            let photo = std::env::temp_dir().join("twining photo.jpg");
+            DynamicImage::ImageRgb8(img.clone()).save(&photo).unwrap();
+            assert!(b.write_files(std::slice::from_ref(&photo)));
+            assert!(matches!(b.read(), Content::Files(f) if f == [photo]));
+            assert!(raw::is_format_avail(CF_DIB) && raw::is_format_avail(b.png), "a photo is also a picture");
 
             for (name, data) in [("ExcludeClipboardContentFromMonitorProcessing", &[1u8, 0, 0, 0]), ("CanIncludeInClipboardHistory", &[0; 4])] {
                 {

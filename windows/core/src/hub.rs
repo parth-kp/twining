@@ -33,6 +33,8 @@ pub struct Item {
     pub outgoing: bool,
     /// Milliseconds since 1970.
     pub at: u64,
+    /// Where a received file is.
+    pub path: Option<PathBuf>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -71,6 +73,7 @@ pub struct Snapshot {
     pub moving: Option<Moving>,
     pub notice: Option<String>,
     pub port: Option<u16>,
+    pub busy: bool,
 }
 
 #[derive(Default)]
@@ -95,7 +98,7 @@ struct State {
 /// The computer's side of the link. Call from any thread; events arrive on the channel from `new`.
 pub struct Hub {
     dir: PathBuf,
-    downloads: PathBuf,
+    downloads: Mutex<PathBuf>,
     name: String,
     fingerprint: String,
     gate: Arc<Gate>,
@@ -109,25 +112,41 @@ impl Hub {
     pub fn new(dir: &Path, downloads: &Path, name: &str, rt: Handle) -> std::io::Result<(Arc<Hub>, mpsc::UnboundedReceiver<Event>)> {
         let id = Identity::load_or_create(dir)?;
         let peer: Option<Peer> = std::fs::read(dir.join("peer.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let paused = peer.is_some() && dir.join("paused").exists();
         let gate = Arc::new(Gate::new(peer.as_ref().map(|p| p.fingerprint.clone())));
         let tls = net::tls(&id, gate.clone()).map_err(std::io::Error::other)?;
         let (events, rx) = mpsc::unbounded_channel();
         let hub = Hub {
             dir: dir.into(),
-            downloads: downloads.into(),
+            downloads: Mutex::new(downloads.into()),
             name: name.into(),
             fingerprint: id.fingerprint,
             gate,
             tls: tls.into(),
             rt,
             events,
-            state: Mutex::new(State { peer, ..Default::default() }),
+            state: Mutex::new(State { peer, paused, ..Default::default() }),
         };
         Ok((Arc::new(hub), rx))
     }
 
     fn st(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap()
+    }
+
+    pub fn downloads(&self) -> PathBuf {
+        self.downloads.lock().unwrap().clone()
+    }
+
+    pub fn set_downloads(&self, dir: &Path) {
+        *self.downloads.lock().unwrap() = dir.into();
+        self.emit(Event::Changed);
+    }
+
+    /// Kept on disk, so nothing is shared by surprise after a restart. The phone is told on every connection.
+    fn mark_paused(&self, on: bool) {
+        let mark = self.dir.join("paused");
+        let _ = if on { std::fs::write(mark, "") } else { std::fs::remove_file(mark) };
     }
 
     fn emit(&self, e: Event) {
@@ -149,6 +168,7 @@ impl Hub {
             moving: s.moving.clone(),
             notice: s.notice.clone(),
             port: s.port,
+            busy: s.moving.is_some() || !s.outbox.is_empty(),
         }
     }
 
@@ -198,6 +218,7 @@ impl Hub {
     fn forget(&self) {
         self.gate.forget();
         let _ = std::fs::remove_file(self.dir.join("peer.json"));
+        self.mark_paused(false);
         self.change(|s| {
             let clip = s.clip.take();
             for c in s.channels.drain(..).filter(|c| !clip.as_ref().is_some_and(|k| Arc::ptr_eq(k, c))) {
@@ -212,6 +233,7 @@ impl Hub {
     // Sending
 
     pub fn set_paused(self: &Arc<Self>, on: bool) {
+        self.mark_paused(on);
         self.change(|s| s.paused = on);
         let (me, clip) = (self.clone(), self.st().clip.clone());
         self.rt.spawn(async move {
@@ -388,6 +410,7 @@ impl Hub {
                 }
                 "pause" => {
                     let on = f.header.on.unwrap_or(false);
+                    self.mark_paused(on);
                     self.change(|s| s.paused = on);
                     if !on {
                         self.emit(Event::Resumed);
@@ -449,14 +472,14 @@ impl Hub {
         self.st().moving_conn = Some(c.clone());
         let (progress, mut got) = (self.progress(false), vec![]);
         let end = loop {
-            match transfer::receive(c, &self.downloads, &self.partials(), &*progress).await {
+            match transfer::receive(c, &self.downloads(), &self.partials(), &*progress).await {
                 Ok(None) => break None,
                 Err(e) => break Some(e),
                 Ok(Some(path)) => {
                     let size = std::fs::metadata(&path).map_or(0, |m| m.len() as i64);
                     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                    got.push(path);
-                    self.change(|s| (s.last, s.moving) = (Some(item("file", &name, size, false)), None));
+                    got.push(path.clone());
+                    self.change(|s| (s.last, s.moving) = (Some(Item { path: Some(path), ..item("file", &name, size, false) }), None));
                 }
             }
         };
@@ -464,7 +487,7 @@ impl Hub {
             let mut s = self.st();
             match end {
                 Some(WireError::HashMismatch) => s.notice = Some("A file arrived damaged and was discarded. Send it again.".into()),
-                Some(WireError::File(_)) if s.cancelled.is_empty() => s.notice = Some("Can't save to Downloads. Check free space and folder access.".into()),
+                Some(WireError::File(_)) if s.cancelled.is_empty() => s.notice = Some(format!("Can't save to {}. Check free space, or choose another folder in Settings.", self.downloads().file_name().unwrap_or_default().to_string_lossy())),
                 _ => {}
             }
             if s.moving_conn.as_ref().is_some_and(|k| Arc::ptr_eq(k, c)) {
@@ -512,5 +535,5 @@ impl Hub {
 
 fn item(kind: &str, name: &str, size: i64, outgoing: bool) -> Item {
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    Item { kind: kind.into(), name: name.into(), size, outgoing, at }
+    Item { kind: kind.into(), name: name.into(), size, outgoing, at, path: None }
 }

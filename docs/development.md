@@ -149,6 +149,8 @@ Back up the keystore. Android won't install an update signed with a different ke
 swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.1.0 dist/Twining.dmg 1.1.0 3 dist/twining.apk 1.1 2 dist/update.json
 ```
 
+Once Windows is part of a release, add its installer and version to the end of that command, for example `dist/Twining-Setup.exe 1.1.0`. The installer is built on GitHub: take `installer` from the latest run of the Windows workflow.
+
 </details>
 
 ```bash

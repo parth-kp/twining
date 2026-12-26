@@ -1,6 +1,6 @@
 """Drives the installed app on a real Windows desktop: reads the code off the screen, pairs, and copies both ways.
 Usage: e2e.py <twining.exe> <output folder>. Uses the real clipboard, so only run it on a throwaway machine."""
-import datetime, hashlib, json, os, re, socket, ssl, struct, subprocess, sys, tempfile, time, uuid
+import ctypes, ctypes.wintypes, datetime, hashlib, json, os, re, socket, ssl, struct, subprocess, sys, tempfile, time, uuid
 from urllib.parse import unquote
 
 import cv2
@@ -47,6 +47,32 @@ def until(what, f, seconds=10):
         time.sleep(0.2)
     shot("failed")
     sys.exit(f"FAIL {what}")
+
+
+def panel():
+    """The panel's place on screen."""
+    user, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def each(w, _):
+        title, r = ctypes.create_unicode_buffer(64), ctypes.wintypes.RECT()
+        user.GetWindowTextW(ctypes.c_void_p(w), title, 64)
+        user.GetWindowRect(ctypes.c_void_p(w), ctypes.byref(r))
+        if user.IsWindowVisible(ctypes.c_void_p(w)) and title.value == "Twining" and 300 < r.right - r.left < 360:
+            found.append(r)
+        return True
+
+    user.EnumWindows(each, None)
+    return found[0] if found else sys.exit("FAIL no panel on screen")
+
+
+def click(x, y):
+    r = panel()
+    ctypes.windll.user32.SetCursorPos(r.left + x, r.top + y)
+    time.sleep(0.2)
+    for flag in (2, 4):
+        ctypes.windll.user32.mouse_event(flag, 0, 0, 0, 0)
+    time.sleep(1)
 
 
 key = ec.generate_private_key(ec.SECP256R1())
@@ -125,7 +151,7 @@ for i in range(0, len(data), 1 << 18):
 up.send({"t": "end", "id": fid, "sha256": hashlib.sha256(data).hexdigest()})
 assert up.next("done")[0]["ok"]
 up.send({"t": "bye"})
-saved = os.path.join(state, "Twining", "Boarding pass.pdf")
+saved = os.path.join(state, "Downloads", "Boarding pass.pdf")
 assert open(saved, "rb").read() == data
 until("a file from the phone can be pasted", lambda: powershell("(Get-Clipboard -Format FileDropList).FullName").lower().endswith("boarding pass.pdf"))
 phone.s.settimeout(1.5)
@@ -135,12 +161,30 @@ try:
 except (TimeoutError, socket.timeout):
     print("ok   nothing is echoed back")
 
+phone.send({"t": "pause", "on": True})
+time.sleep(1)
+app.kill()
+app.wait()
+app = subprocess.Popen([exe, "--hidden"], env=env)
+time.sleep(4)
+phone = Phone(link, ch="clip")
+assert phone.next("pause")[0]["on"] is True
+print("ok   still paused after a restart")
+phone.send({"t": "pause", "on": False})
+time.sleep(1)
 app.kill()
 app.wait()
 open(os.path.join(state, "welcomed"), "w").close()
 app = subprocess.Popen([exe], env=env)
 time.sleep(5)
 shot("5-panel-searching")
+click(288, 30)
+shot("5b-settings")
+click(274, 130)
+shot("5c-settings-changed")
+settings = os.path.join(state, "settings.json")
+assert os.path.exists(settings) and json.load(open(settings))["no_copy"] is True, "the switch was not saved"
+print("ok   settings open and a switch is saved")
 app.kill()
 app.wait()
 os.remove(os.path.join(state, "peer.json"))

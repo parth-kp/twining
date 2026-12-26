@@ -47,7 +47,7 @@ jobs:
         with: { name: installer, path: out/Twining-Setup.exe }
       - name: Lint and clipboard test
         working-directory: windows
-        env: { TWINING_REAL_CLIPBOARD: 1 }
+        env: { TWINING_REAL_CLIPBOARD: 1, TWINING_REAL_FEED: 1 }
         run: |
           rustup component add clippy
           cargo clippy --all-targets -- -D warnings
@@ -63,6 +63,26 @@ jobs:
         run: |
           pip install --quiet opencv-python-headless cryptography pillow
           python windows/tests/e2e.py "$env:ProgramFiles\Twining\twining.exe" shots
+      - name: Update it
+        run: |
+          $exe = "$env:ProgramFiles\Twining\twining.exe"
+          Start-Process $exe -ArgumentList --hidden
+          Start-Sleep 5
+          $old = (Get-Process twining).Id
+          (Get-Item $exe).LastWriteTime = "2020-01-01"
+          $env:TWINING_REAL_SETUP = "$env:GITHUB_WORKSPACE\out\Twining-Setup.exe"
+          cargo test --manifest-path windows/Cargo.toml -p twining the_installer_starts
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($i in 1..40) {
+            Start-Sleep 1
+            $new = Get-CimInstance Win32_Process -Filter "Name='twining.exe'" | Where-Object { $_.ProcessId -ne $old }
+            if ($new) { break }
+          }
+          if (-not $new) { throw "Twining did not come back" }
+          if ($new.CommandLine -notmatch "--updated") { throw "reopened without --updated: $($new.CommandLine)" }
+          if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { throw "the app was not replaced" }
+          "ok   updated and reopened in $i s: $($new.CommandLine)"
+          Stop-Process -Id $new.ProcessId
       - name: Uninstall
         run: |
           Start-Process "$env:ProgramFiles\Twining\uninstall.exe" -ArgumentList /S -Wait

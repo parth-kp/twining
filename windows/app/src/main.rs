@@ -2,9 +2,10 @@
 // Creating a window inside an event handler deadlocks WebView2, so windows are always opened from a separate thread.
 
 mod clipboard;
+mod updater;
 
 use clipboard::{Board, Content};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -13,6 +14,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{image::Image, AppHandle, DragDropEvent, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt;
+use updater::{Status, Updater};
 use twining_core::{Event, Hub, Link, Snapshot, LIFETIME};
 
 const AUTO_LIMIT: u64 = 25_000_000;
@@ -25,7 +27,18 @@ struct Twining {
     hub: Arc<Hub>,
     board: Box<dyn Board>,
     dir: PathBuf,
+    default_folder: PathBuf,
+    updater: Updater,
     s: Mutex<Local>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+#[serde(default)]
+struct Prefs {
+    folder: Option<PathBuf>,
+    /// Stored as the exceptions, so a missing file means both are on.
+    no_copy: bool,
+    no_updates: bool,
 }
 
 #[derive(Default)]
@@ -38,6 +51,8 @@ struct Local {
     anchor: Option<PhysicalPosition<f64>>,
     closed: Option<Instant>,
     dropped: Option<Instant>,
+    prefs: Prefs,
+    settings: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -53,6 +68,14 @@ struct View {
     code: Option<Code>,
     large: Vec<String>,
     login: bool,
+    settings: bool,
+    folder: String,
+    custom: bool,
+    place: Option<String>,
+    copy: bool,
+    updates: bool,
+    version: &'static str,
+    update: Status,
 }
 
 type App<'a> = State<'a, Arc<Twining>>;
@@ -67,13 +90,33 @@ impl Twining {
     }
 
     fn view(&self, app: &AppHandle) -> View {
-        let s = self.local();
+        let (s, hub) = (self.local(), self.hub.snapshot());
+        let name = |p: &std::path::Path| p.file_name().map_or_else(|| p.to_string_lossy(), |n| n.to_string_lossy()).into_owned();
         View {
-            hub: self.hub.snapshot(),
+            settings: s.settings,
+            folder: name(&self.hub.downloads()),
+            custom: s.prefs.folder.is_some(),
+            place: hub.last.as_ref().and_then(|l| l.path.as_deref()?.parent()).map(name),
+            copy: !s.prefs.no_copy,
+            updates: !s.prefs.no_updates,
+            version: updater::VERSION,
+            update: self.updater.status(),
+            hub,
             code: s.code.as_ref().map(|c| c.0.clone()),
             large: s.large.iter().map(|p| p.file_name().unwrap_or_default().to_string_lossy().into_owned()).collect(),
             login: app.autolaunch().is_enabled().unwrap_or(false),
         }
+    }
+
+    fn set_prefs(&self, app: &AppHandle, f: impl FnOnce(&mut Prefs)) {
+        let prefs = {
+            let mut s = self.local();
+            f(&mut s.prefs);
+            s.prefs.clone()
+        };
+        let _ = serde_json::to_vec(&prefs).map(|b| std::fs::write(self.dir.join("settings.json"), b));
+        self.hub.set_downloads(prefs.folder.as_deref().unwrap_or(&self.default_folder));
+        self.publish(app);
     }
 
     fn publish(&self, app: &AppHandle) {
@@ -82,6 +125,7 @@ impl Twining {
         if let Some(t) = app.tray_by_id("twining") {
             let _ = t.set_icon(icon(dim));
             let _ = t.set_tooltip(Some(match v.hub.link {
+                _ if matches!(v.update, Status::Ready(_)) => "Twining: an update is ready",
                 _ if v.hub.paused => "Twining: paused",
                 Link::Unpaired => "Twining",
                 Link::Searching => "Twining: can't find your phone",
@@ -235,7 +279,10 @@ fn place(app: &AppHandle, height: f64) {
 
 fn close_panel(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("panel") {
-        app.state::<Arc<Twining>>().local().closed = Some(Instant::now());
+        let t = app.state::<Arc<Twining>>();
+        let mut s = t.local();
+        (s.closed, s.settings) = (Some(Instant::now()), false);
+        drop(s);
         let _ = w.destroy();
     }
 }
@@ -295,6 +342,63 @@ fn login(app: AppHandle, t: App, on: bool) {
     t.publish(&app);
 }
 #[tauri::command]
+fn settings(app: AppHandle, t: App, on: bool) {
+    t.local().settings = on;
+    t.publish(&app);
+}
+#[tauri::command]
+fn copy(app: AppHandle, t: App, on: bool) {
+    t.set_prefs(&app, |p| p.no_copy = !on);
+}
+#[tauri::command]
+fn updates(app: AppHandle, t: App, on: bool) {
+    t.set_prefs(&app, |p| p.no_updates = !on);
+}
+#[tauri::command]
+fn default_folder(app: AppHandle, t: App) {
+    t.set_prefs(&app, |p| p.folder = None);
+}
+/// The panel closes when the folder window takes over, so it is reopened on Settings afterwards.
+#[tauri::command]
+fn choose_folder(app: AppHandle, t: App) {
+    let t = t.inner().clone();
+    thread::spawn(move || {
+        let pick = rfd::FileDialog::new().set_title("Choose where files from your phone are saved").set_directory(t.hub.downloads()).pick_folder();
+        if pick.is_some() {
+            t.set_prefs(&app, |p| p.folder = pick);
+        }
+        close_panel(&app);
+        thread::sleep(Duration::from_millis(150));
+        t.local().settings = true;
+        open(&app);
+    });
+}
+#[tauri::command]
+fn show_file(t: App) {
+    let Some(path) = t.hub.snapshot().last.and_then(|l| l.path) else { return };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", path.display())).spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = path;
+}
+#[tauri::command]
+fn check_update(app: AppHandle, t: App) {
+    let t = t.inner().clone();
+    thread::spawn(move || t.updater.check(|| t.publish(&app)));
+}
+#[tauri::command]
+fn install_update(app: AppHandle, t: App) {
+    let t = t.inner().clone();
+    thread::spawn(move || {
+        if t.updater.install() {
+            app.exit(0);
+        }
+    });
+}
+#[tauri::command]
 fn fit(app: AppHandle, height: f64) {
     place(&app, height.clamp(100.0, 900.0));
 }
@@ -333,19 +437,21 @@ fn main() {
     }
     let app = b
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![view, pause, cancel, unpair, send_large, login, fit, hide, quit, finish_welcome])
+        .invoke_handler(tauri::generate_handler![view, pause, cancel, unpair, send_large, login, settings, copy, updates, default_folder, choose_folder, show_file, check_update, install_update, fit, hide, quit, finish_welcome])
         .setup(move |app| {
             let dir = match &test_dir {
                 Some(d) => d.clone(),
                 None => app.path().local_data_dir()?.join("Twining"),
             };
-            let downloads = test_dir.clone().map_or_else(|| app.path().download_dir(), Ok)?.join("Twining");
+            let default_folder = test_dir.clone().map_or_else(|| app.path().download_dir(), |d| Ok(d.join("Downloads")))?;
+            let prefs: Prefs = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let downloads = prefs.folder.clone().unwrap_or_else(|| default_folder.clone());
             let name = var("TWINING_NAME").or(var("COMPUTERNAME")).unwrap_or("PC".into());
             let rt = tauri::async_runtime::block_on(async { tokio::runtime::Handle::current() });
             let (hub, mut events) = Hub::new(&dir, &downloads, &name, rt)?;
             let board = clipboard::system();
-            let s = Mutex::new(Local { handled: board.count(), ..Default::default() });
-            let t = Arc::new(Twining { hub, board, dir, s });
+            let s = Mutex::new(Local { handled: board.count(), prefs, ..Default::default() });
+            let t = Arc::new(Twining { hub, board, updater: Updater::new(&dir), dir, default_folder, s });
             app.manage(t.clone());
 
             let h = app.handle();
@@ -391,6 +497,7 @@ fn main() {
                 while let Some(e) = events.recv().await {
                     match e {
                         Event::Clip(c) => t2.write(|b| b.write(&c)),
+                        Event::Files(f) if t2.local().prefs.no_copy => drop(f),
                         Event::Files(f) => t2.write(|b| b.write_files(&f)),
                         Event::Resumed => t2.skip_current(),
                         Event::Connected | Event::Changed => {}
@@ -409,12 +516,19 @@ fn main() {
                     t3.publish(&app3);
                 }
             });
+            let (app4, t4) = (h.clone(), t.clone());
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_secs(20));
+                if t4.updater.due() && !t4.local().prefs.no_updates {
+                    t4.updater.check(|| t4.publish(&app4));
+                }
+            });
             t.hub.start(None, true);
             let files = files_in(&std::env::args().collect::<Vec<_>>());
             if !files.is_empty() {
                 t.hub.send_files(&files);
             }
-            if !std::env::args().any(|a| a == "--hidden") {
+            if !std::env::args().any(|a| a == "--hidden" || a == "--updated") {
                 open(h);
             }
             Ok(())

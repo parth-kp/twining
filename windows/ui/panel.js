@@ -59,7 +59,9 @@ function travel(out) {
 function render(n) {
   const first = !s; s = n;
   const on = s.link === 'connected', paired = s.link !== 'unpaired', live = on && !s.paused;
-  show('unpaired', !paired); show('paired', paired); show('pause', on);
+  show('unpaired', !paired && !s.settings); show('paired', paired && !s.settings); show('settings', s.settings);
+  show('pause', on && !s.settings); show('gear', !s.settings); show('back', s.settings);
+  $('h').textContent = s.settings ? 'Settings' : 'Twining';
   $('pause').setAttribute('aria-label', s.paused ? 'Resume sharing' : 'Pause sharing');
   $('pp').setAttribute('d', s.paused ? 'M5.5 3.5v9l7-4.5z' : 'M5.5 3.5v9M10.5 3.5v9');
   $('pp').style.cssText = s.paused ? 'fill:currentColor' : 'stroke-width:2.6';
@@ -78,14 +80,14 @@ function render(n) {
     const hint = s.notice ?? (!on ? 'Check both are on the same Wi‑Fi. Twining reconnects by itself.' : s.paused ? 'Nothing is being shared.' : '');
     $('hint').textContent = hint; show('hint', hint);
     const m = s.moving, l = s.last;
-    show('item', m || l); show('bar', m); show('cancel', m); show('ok', !m);
+    show('item', m || l); show('bar', m); show('cancel', m); show('ok', !m && !s.place); show('show', !m && s.place);
     if (m) {
       $('ic').setAttribute('d', ICON.file); $('t').textContent = m.name;
       $('d').textContent = amount(m) + (m.rate > 0 ? `, ${mb(m.rate)}/s` : '');
       const p = m.done / Math.max(m.total, 1); $('fill').style.width = `${p * 100}%`; dot(m.outgoing ? p : 1 - p);
     } else {
       dot(bead);
-      if (l) { $('ic').setAttribute('d', ICON[l.kind]); $('t').textContent = l.name; $('d').textContent = `${l.kind === 'text' ? '' : size(l.size) + ' · '}${l.outgoing ? 'Sent' : 'Received'} ${ago(l.at)}`; }
+      if (l) { $('ic').setAttribute('d', ICON[l.kind]); $('t').textContent = l.name; $('d').textContent = `${l.kind === 'text' ? '' : size(l.size) + ' · '}${s.place ? `In ${s.place}` : `${l.outgoing ? 'Sent' : 'Received'} ${ago(l.at)}`}`; }
     }
     show('large', s.large.length && live); show('drop', live);
     $('lt').textContent = s.large.length === 1 ? s.large[0] : `${s.large.length} files`;
@@ -93,18 +95,25 @@ function render(n) {
     if (!first && l && l.kind !== 'file' && l.at !== seen) travel(l.outgoing);
   }
   seen = s.last?.at;
-  $('login').setAttribute('aria-checked', s.login);
-  $('end').textContent = paired ? (sure ? 'Click again to unpair' : 'Unpair') : 'Quit';
+  for (const k of ['copy', 'login', 'updates']) $(k).setAttribute('aria-checked', s[k]);
+  $('folder').textContent = s.folder; show('reset', s.custom);
+  const u = s.update, ready = u.state === 'ready';
+  $('version').textContent = `Version ${s.version}`;
+  $('ustate').textContent = { idle: '', checking: 'Checking…', current: 'Up to date', ready: `Version ${u.detail} is ready`, failed: u.detail }[u.state];
+  show('update', ready); show('check', !ready); $('check').disabled = u.state === 'checking';
+  show('end', paired); $('end').textContent = sure ? 'Click again to unpair' : `Unpair ${s.peer}`;
   $('end').classList.toggle('sure', !!sure);
 }
 
 $('pause').onclick = () => invoke('pause', { on: !s.paused });
 $('cancel').onclick = () => invoke('cancel');
 $('send').onclick = () => invoke('send_large');
-$('login').onclick = () => invoke('login', { on: !s.login });
+for (const k of ['copy', 'login', 'updates']) $(k).onclick = () => invoke(k, { on: !s[k] });
+for (const [id, cmd] of Object.entries({ choose: 'choose_folder', reset: 'default_folder', show: 'show_file', check: 'check_update', update: 'install_update', quit: 'quit' })) $(id).onclick = () => invoke(cmd);
+$('gear').onclick = () => invoke('settings', { on: true });
+$('back').onclick = () => invoke('settings', { on: false });
 $('end').onclick = () => {
-  if (s.link === 'unpaired') return invoke('quit');
-  if (sure) { clearTimeout(sure); sure = 0; return invoke('unpair'); }
+  if (sure) { clearTimeout(sure); sure = 0; invoke('settings', { on: false }); return invoke('unpair'); }
   sure = setTimeout(() => { sure = 0; render(s); }, 3000); render(s);
 };
 addEventListener('keydown', e => { if (e.key === 'Escape') invoke('hide'); });
