@@ -2,7 +2,7 @@
 # Builds dist/Twining.dmg, ad-hoc signed, for Apple silicon and Intel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=1.0
+version=1.0.1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -26,7 +26,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Twining</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSBonjourServices</key><array><string>_twining._tcp</string></array>
