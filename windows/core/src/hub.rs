@@ -77,6 +77,26 @@ pub struct Nearby {
     hosts: Vec<String>,
     #[serde(skip)]
     port: u16,
+    /// How often in a row it didn't answer. None until it was first asked.
+    #[serde(skip)]
+    missed: Option<u8>,
+}
+
+impl Nearby {
+    /// The network remembers a computer for an hour after it crashed or left, so only ones that answer are listed.
+    fn answers(&self) -> bool {
+        self.missed.is_some_and(|n| n < 2)
+    }
+
+    /// Only opens a connection and hangs up, which the other side ignores.
+    async fn reached(&self) -> bool {
+        for h in &self.hosts {
+            if matches!(timeout(Duration::from_millis(2500), TcpStream::connect((h.as_str(), self.port))).await, Ok(Ok(_))) {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -208,9 +228,14 @@ impl State {
         self.seen.push_back(id.into());
     }
 
-    fn nearby(&self, own: &str) -> Vec<Nearby> {
+    fn strangers(&self, own: &str) -> Vec<Nearby> {
         let paired = |id: &str| id == net::short(own) || self.lines.iter().any(|l| net::short(&l.peer.fingerprint) == id);
-        let mut v: Vec<_> = self.found.values().filter(|n| !n.id.as_deref().is_some_and(paired)).cloned().collect();
+        self.found.values().filter(|n| !n.id.as_deref().is_some_and(paired)).cloned().collect()
+    }
+
+    fn nearby(&self, own: &str) -> Vec<Nearby> {
+        let mut v = self.strangers(own);
+        v.retain(Nearby::answers);
         v.sort_by(|a, b| (!a.ready, &a.name).cmp(&(!b.ready, &b.name)));
         v
     }
@@ -227,6 +252,8 @@ pub struct Hub {
     events: mpsc::UnboundedSender<Event>,
     state: Mutex<State>,
     mdns: Option<ServiceDaemon>,
+    /// Someone started looking at the list, or it has a new entry.
+    ask: Notify,
 }
 
 impl Hub {
@@ -250,6 +277,7 @@ impl Hub {
             events,
             state: Mutex::new(State { me, paused, lines: peers.into_iter().map(Line::new).collect(), ..Default::default() }),
             mdns: advertise.then(net::discovery).flatten(),
+            ask: Notify::new(),
         };
         Ok((Arc::new(hub), rx))
     }
@@ -336,6 +364,7 @@ impl Hub {
         }
         if self.mdns.is_some() {
             self.rt.spawn(self.clone().browse());
+            self.rt.spawn(self.clone().ask_around());
         }
     }
 
@@ -390,6 +419,45 @@ impl Hub {
         s.advertised = net::advertise(d, &s.me.name, port, &self.id.fingerprint);
     }
 
+    /// Tells the network this computer is leaving. Call last: nobody finds it afterwards.
+    pub fn quit(&self) {
+        let Some(d) = &self.mdns else { return };
+        let old = self.st().advertised.take();
+        if let Some(rx) = old.and_then(|n| d.unregister(&n).ok()) {
+            let _ = rx.recv_timeout(Duration::from_millis(500));
+            // It is said once more after 120 ms, in case a device missed it.
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    async fn ask_around(self: Arc<Self>) {
+        loop {
+            if !self.st().adding {
+                self.ask.notified().await;
+                continue;
+            }
+            let all = self.st().strangers(&self.id.fingerprint);
+            let mut asked = tokio::task::JoinSet::new();
+            for n in all {
+                asked.spawn(async move { (n.reached().await, n) });
+            }
+            while let Some(r) = asked.join_next().await {
+                let Ok((there, n)) = r else { continue };
+                let changed = {
+                    let mut s = self.st();
+                    let Some(k) = s.found.get_mut(&n.key).filter(|k| (&k.hosts, k.port) == (&n.hosts, n.port)) else { continue };
+                    let before = k.answers();
+                    k.missed = Some(if there { 0 } else { k.missed.map_or(2, |m| m.saturating_add(1)) });
+                    k.answers() != before
+                };
+                if changed {
+                    self.emit(Event::Changed);
+                }
+            }
+            let _ = timeout(Duration::from_secs(3), self.ask.notified()).await;
+        }
+    }
+
     /// Looks around only while a computer we connect to is missing or someone is adding a device.
     async fn browse(self: Arc<Self>) {
         let Some(d) = self.mdns.clone() else { return };
@@ -406,13 +474,15 @@ impl Hub {
                         let mut hosts: Vec<_> = r.get_addresses_v4().iter().map(|a| a.to_string()).collect();
                         hosts.sort();
                         let name = instance_name_unescaped(r.get_fullname());
-                        let n = Nearby { key: r.get_fullname().into(), name: names::device(&name).unwrap_or("Computer".into()), ready: id.is_some(), id, hosts, port: r.get_port() };
+                        let n = Nearby { key: r.get_fullname().into(), name: names::device(&name).unwrap_or("Computer".into()), ready: id.is_some(), id, hosts, port: r.get_port(), missed: None };
                         self.change(|s| {
                             for l in s.lines.iter().filter(|l| n.id.as_deref() == Some(net::short(&l.peer.fingerprint))) {
                                 l.nudge.notify_one();
                             }
-                            s.found.insert(n.key.clone(), n);
+                            let missed = s.found.get(&n.key).filter(|o| (&o.hosts, o.port) == (&n.hosts, n.port)).and_then(|o| o.missed);
+                            s.found.insert(n.key.clone(), Nearby { missed, ..n });
                         });
+                        self.ask.notify_one();
                     }
                     Ok(Ok(ServiceEvent::ServiceRemoved(_, name))) => self.change(|s| drop(s.found.remove(&name))),
                     Ok(Err(_)) => break,
@@ -431,7 +501,12 @@ impl Hub {
 
     /// True while the screen for adding a device shows.
     pub fn set_adding(&self, on: bool) {
-        self.st().adding = on;
+        let mut s = self.st();
+        if s.adding != on {
+            s.adding = on;
+            s.found.values_mut().for_each(|n| n.missed = None);
+            self.ask.notify_one();
+        }
     }
 
     pub(crate) fn near(&self, key: &str) -> Option<(Vec<String>, u16)> {
@@ -1196,4 +1271,31 @@ fn load_peers(dir: &Path) -> std::io::Result<Vec<Peer>> {
 
 fn item(kind: &str, name: &str, size: i64, outgoing: bool) -> Item {
     Item { kind: kind.into(), name: name.into(), size, outgoing, at: now_ms() as u64, path: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_computers_that_answer_are_listed() {
+        let dir = std::env::temp_dir().join(format!("twining-near-{}", uuid::Uuid::new_v4()));
+        let (hub, _events) = Hub::new(&dir, &dir, Me::default(), false, Handle::current()).unwrap();
+        let (there, gone) = (TcpListener::bind("127.0.0.1:0").await.unwrap(), TcpListener::bind("127.0.0.1:0").await.unwrap());
+        for (key, l) in [("there", &there), ("gone", &gone)] {
+            let n = Nearby { key: key.into(), name: key.into(), ready: true, id: None, hosts: vec!["127.0.0.1".into()], port: l.local_addr().unwrap().port(), missed: None };
+            hub.st().found.insert(key.into(), n);
+        }
+        drop(gone);
+        let listed = || hub.snapshot().nearby.into_iter().map(|n| n.key).collect::<Vec<_>>();
+        tokio::spawn(hub.clone().ask_around());
+        hub.set_adding(true);
+        assert!(listed().is_empty(), "listed before it answered");
+        sleep(Duration::from_secs(4)).await;
+        assert_eq!(listed(), ["there"]);
+        drop(there);
+        sleep(Duration::from_secs(12)).await;
+        assert!(listed().is_empty(), "still listed after it closed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

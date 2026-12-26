@@ -10,7 +10,7 @@ Body limits: 64 MiB for `clip`, 1 MiB for `chunk`, 0 for everything else.
 
 ## Pairing
 
-The advertised service has a TXT entry `id`: the first 16 hex digits of the computer's certificate fingerprint.
+The advertised service has a TXT entry `id`: the first 16 hex digits of the computer's certificate fingerprint. A computer withdraws the service when it quits. Others can remember one that crashed for over an hour, so a list of computers shows only those that accept a TCP connection, which is closed again before TLS.
 
 QR: `twining://pair?v=1&h=<ip,ip>&p=<port>&f=<mac cert sha256 hex>&s=<secret, base64url, 16 bytes>&n=<mac name>`
 

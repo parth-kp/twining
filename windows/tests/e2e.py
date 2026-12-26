@@ -192,8 +192,25 @@ shot("5c-settings-changed")
 settings = os.path.join(state, "settings.json")
 assert os.path.exists(settings) and json.load(open(settings))["no_copy"] is True, "the switch was not saved"
 print("ok   settings open and a switch is saved")
-app.kill()
-app.wait()
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as net:
+    net.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    net.bind(("", 5353))
+    for a in {i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}:
+        net.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + socket.inet_aton(a))
+    net.settimeout(0.5)
+    r = panel()
+    click(270, r.bottom - r.top - 26)
+    app.wait(10)
+    assert app.returncode == 0, app.returncode
+    heard = []
+    try:
+        while True:
+            heard.append(net.recv(9000))
+    except (TimeoutError, socket.timeout):
+        pass
+# A pointer record that is valid for 0 seconds.
+assert any(b"_twining" in d and bytes([0, 12, 0, 1, 0, 0, 0, 0]) in d for d in heard), heard
+print("ok   Quit tells the network the PC is leaving")
 
 new, old = os.path.join(state, "peers.json"), os.path.join(state, "peer.json")
 os.remove(new)

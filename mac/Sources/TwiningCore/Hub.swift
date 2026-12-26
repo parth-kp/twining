@@ -58,10 +58,14 @@ public final class Hub {
     public var icon: String { Icon.known(me.icon) ?? defaultIcon }
     public var addresses: [String] { Server.localIPv4() }
     public var nearby: [Computer] {
-        let mine = fingerprint.prefix(16)
-        return finder.found.filter { f in f.id.map { id in id != mine && !lines.contains { $0.peer.fingerprint.hasPrefix(id) } } ?? true }
+        strangers.filter(finder.answers)
             .map { Computer(id: $0.id ?? "\($0.endpoint)", name: $0.name, canPair: $0.id != nil, endpoint: $0.endpoint) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var strangers: [Nearby.Found] {
+        let mine = fingerprint.prefix(16)
+        return finder.found.filter { f in f.id.map { id in id != mine && !lines.contains { $0.peer.fingerprint.hasPrefix(id) } } ?? true }
     }
 
     public var onChange: () -> Void = {}
@@ -105,6 +109,7 @@ public final class Hub {
         if FileManager.default.fileExists(atPath: many.path) { try? FileManager.default.removeItem(at: single) }
         server.onPort = { [weak self] p in MainActor.assumeIsolated { self?.portChanged(p) } }
         server.onConnection = { [weak self] c in Task { @MainActor in await self?.accept(c) } }
+        finder.candidates = { [weak self] in self.flatMap { $0.pairingOpen ? $0.strangers : nil } }
         finder.onChange = { [weak self] in
             guard let self else { return }
             for l in self.lines where l.clip == nil && !self.endpoints(of: l.peer).isEmpty { l.nudge() }
@@ -281,15 +286,13 @@ public final class Hub {
 
     func lookAround() {
         finder.isOn = pairingOpen || lines.contains { $0.peer.dials && $0.clip == nil }
+        finder.watch()
     }
 
     func endpoints(of p: Peer) -> [NWEndpoint] { finder.found.filter { $0.id.map(p.fingerprint.hasPrefix) ?? false }.map(\.endpoint) }
 
     func connection(to e: NWEndpoint, trusting fp: String?) -> FrameConn {
-        let params = Server.parameters(identity) { fp == nil || $0 == fp }
-        // The Windows app only listens on IPv4.
-        (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
-        return FrameConn(NWConnection(to: e, using: params))
+        FrameConn(NWConnection(to: e, using: Nearby.ipv4(Server.parameters(identity) { fp == nil || $0 == fp })))
     }
 
     // MARK: Pairing

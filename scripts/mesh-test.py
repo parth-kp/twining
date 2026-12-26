@@ -7,8 +7,8 @@ KINDS = sys.argv[1:]
 
 
 class Peer:
-    def __init__(self, name, exe, keep=None):
-        self.name, self.exe, self.dir = name, exe, keep or tempfile.mkdtemp(prefix="mesh-")
+    def __init__(self, name, exe):
+        self.name, self.exe, self.dir = name, exe, tempfile.mkdtemp(prefix="mesh-")
         self.start(0)
 
     def start(self, port):
@@ -53,6 +53,10 @@ class Peer:
     def clips(self, text):
         return sum(l.startswith("CLIP text") and l.endswith(" " + text) for l in self.log)
 
+    def lists(self, other):
+        near = [l for l in self.log if l.startswith("NEARBY")]
+        return bool(near) and other.name in near[-1][7:].split(",")
+
     def restart(self):
         self.p.kill()
         self.p.wait()
@@ -60,9 +64,14 @@ class Peer:
         self.start(self.port)
 
     def stop(self):
+        # Killed, it would stay in the list of every computer on the network for an hour.
         self.p.send_signal(signal.SIGCONT) if os.name != "nt" else None
-        self.p.kill()
-        self.p.wait()
+        try:
+            self.say("quit")
+            self.p.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            self.p.kill()
+            self.p.wait()
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
@@ -154,6 +163,24 @@ def nearby(make):
         b.sees(a)
         a.say("text from the list")
         once("from the list", b)
+
+
+def vanishes(make):
+    """A computer that quits or crashes leaves the list, and one that's still there stays in it."""
+    tag = os.urandom(3).hex()
+    a, stays, quits, dies = (make(f"{n} {tag}") for n in ("Looks", "Stays", "Quits", "Dies"))
+    for p in (a, stays, quits, dies):
+        p.say("pair")
+    a.say("look")
+    for p in (stays, quits, dies):
+        a.until(f"never found {p.name}", lambda: a.lists(p), 20)
+    seen = len(a.log)
+    quits.say("quit")
+    a.until("still lists the one that quit", lambda: not a.lists(quits), 2.5)
+    dies.p.kill()
+    a.until("still lists the one that died", lambda: not a.lists(dies), 15)
+    time.sleep(7)
+    assert all(stays.name in l for l in a.log[seen:] if l.startswith("NEARBY")), f"lost one that was there: {a.log[seen:]}"
 
 
 def chain(make):
@@ -284,7 +311,7 @@ def run(test, kinds):
             p.stop()
 
 
-tests = [pairing, both_pick_each_other, chain, triangle, crossing, files] + ([frozen, nearby] if os.name != "nt" else [])
+tests = [pairing, both_pick_each_other, chain, triangle, crossing, files] + ([frozen, nearby, vanishes] if os.name != "nt" else [])
 mixes = [[k] for k in KINDS] + ([KINDS, KINDS[::-1]] if len(KINDS) > 1 else [])
 with ThreadPoolExecutor(6) as pool:
     results = list(pool.map(lambda x: run(*x), itertools.product(tests, mixes)))

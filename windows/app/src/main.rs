@@ -726,10 +726,14 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("Twining could not start");
-    app.run(|_, e| {
+    app.run(|app, e| match e {
         // No code means the last window closed. Quit always carries one.
-        if let RunEvent::ExitRequested { code: None, api, .. } = e {
-            api.prevent_exit();
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        RunEvent::Exit => {
+            if let Some(t) = app.try_state::<Arc<Twining>>() {
+                t.hub.quit();
+            }
         }
+        _ => {}
     });
 }

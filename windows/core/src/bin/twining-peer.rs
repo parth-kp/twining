@@ -56,6 +56,7 @@ fn main() -> std::io::Result<()> {
                 _ => break,
             }
         }
+        h.quit();
         std::process::exit(0);
     });
     let (mut said, mut announced, mut listed, mut pairing) = (String::new(), false, String::new(), Pairing::Idle);

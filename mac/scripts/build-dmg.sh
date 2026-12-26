@@ -4,8 +4,8 @@
 # recognises an update as the same app and keeps its permissions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${TWINING_VERSION:-1.3.0}
-build=${TWINING_BUILD:-5}
+version=${TWINING_VERSION:-1.3.1}
+build=${TWINING_BUILD:-6}
 work=$(mktemp -d)
 trap 'security delete-keychain "$work/k.keychain-db" 2>/dev/null || true; rm -rf "$work"' EXIT
 

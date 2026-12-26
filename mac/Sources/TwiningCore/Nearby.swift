@@ -10,7 +10,12 @@ final class Nearby {
 
     private(set) var found: [Found] = []
     var onChange: () -> Void = {}
+    /// The computers worth asking whether they're still there. Nil while nobody looks at the list.
+    var candidates: () -> [Found]? = { nil }
     private var browser: NWBrowser?
+    private var missed: [NWEndpoint: Int] = [:]
+    private var asking: Set<NWEndpoint> = []
+    private var rounds: Task<Void, Never>?
 
     var isOn: Bool {
         get { browser != nil }
@@ -20,6 +25,7 @@ final class Nearby {
                 browser?.cancel()
                 browser = nil
                 found = []
+                watch()
                 return
             }
             let b = NWBrowser(for: .bonjourWithTXTRecord(type: Self.type, domain: nil), using: .tcp)
@@ -32,6 +38,7 @@ final class Nearby {
                         if case .bonjour(let txt) = r.metadata { id = txt["id"] }
                         return Found(id: id, name: name, endpoint: r.endpoint)
                     }
+                    self.watch()
                     self.onChange()
                 }
             }
@@ -41,6 +48,52 @@ final class Nearby {
             }
             browser = b
             b.start(queue: .main)
+            watch()
         }
+    }
+
+    /// The network remembers a computer for an hour after it crashed or left, so only ones that answer are listed.
+    func answers(_ f: Found) -> Bool { missed[f.endpoint].map { $0 < 2 } ?? false }
+
+    /// Call when `candidates` or `found` may have changed.
+    func watch() {
+        guard isOn, candidates() != nil else {
+            rounds?.cancel()
+            rounds = nil
+            missed = [:]
+            return
+        }
+        ask { missed[$0.endpoint] == nil }
+        rounds = rounds ?? Task { [weak self] in
+            while (try? await Task.sleep(for: .seconds(3))) != nil { self?.ask { _ in true } }
+        }
+    }
+
+    private func ask(_ which: (Found) -> Bool) {
+        let all = candidates() ?? []
+        missed = missed.filter { k, _ in all.contains { $0.endpoint == k } }
+        for f in all where which(f) && asking.insert(f.endpoint).inserted {
+            Task {
+                let there = await Self.reaches(f.endpoint)
+                asking.remove(f.endpoint)
+                guard rounds != nil, candidates()?.contains(where: { $0.endpoint == f.endpoint }) == true else { return }
+                let before = answers(f)
+                missed[f.endpoint] = there ? 0 : (missed[f.endpoint] ?? 1) + 1
+                if answers(f) != before { onChange() }
+            }
+        }
+    }
+
+    /// Only opens a connection and hangs up, which the other side ignores.
+    private static func reaches(_ e: NWEndpoint) async -> Bool {
+        let c = FrameConn(NWConnection(to: e, using: ipv4(.init(tls: nil))))
+        defer { c.conn.cancel() }
+        return (try? await c.start(within: 2.5)) != nil
+    }
+
+    /// The Windows app only listens on IPv4.
+    static func ipv4(_ p: NWParameters) -> NWParameters {
+        (p.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+        return p
     }
 }
