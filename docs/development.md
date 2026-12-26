@@ -79,11 +79,11 @@ The phone retries after 1, 2, 5, 10, 30, 60 and then every 300 seconds. It tries
 
 | | Result | Target |
 |---|---:|---:|
-| Mac app, installed | 1.4 MB | 10 MB |
-| Android APK | 2.0 MB | 8 MB |
+| Mac app, installed | 1.9 MB | 10 MB |
+| Android APK | 2.4 MB | 8 MB |
 | Mac CPU while connected and idle | 0.05% | 0.5% |
 | Mac memory | 25 MB | |
-| Copy on the Mac until the phone confirms | 206 to 251 ms | 300 ms |
+| Copy on the Mac until the phone confirms | 156 to 392 ms | 300 ms |
 
 <sub>Release builds on an Apple silicon Mac with an Android 16 emulator on the same machine. Real Wi-Fi will differ.</sub>
 
@@ -142,6 +142,7 @@ cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/Twi
 | Mac unit | 8 | Frames and limits, pairing rules, file names, key storage |
 | Android unit | 3 | Pairing codes, file names |
 | Interop | 8 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause |
+| Onboarding | 2 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
 | Live | 1 | The real Mac app and a real APK: scan, copy, files, pause, disconnect and catch up |
 
 The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).

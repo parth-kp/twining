@@ -12,7 +12,7 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 ![Mac](https://img.shields.io/badge/macOS-14_or_later-2746E8?style=flat-square&logo=apple&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-10_or_later-F0522B?style=flat-square&logo=android&logoColor=white)
-![Size](https://img.shields.io/badge/Mac_download-under_1_MB-555A7C?style=flat-square)
+![Size](https://img.shields.io/badge/Mac_download-1.3_MB-555A7C?style=flat-square)
 
 [Get started](#-get-started) ·
 [What it does](#-what-it-does) ·
@@ -36,7 +36,7 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 **2. On your phone.** Open `twining.apk` and allow the install when Android asks.
 
-**3. Pair them.** Click the Twining icon on your Mac, tap **Scan code** on your phone, and point it at the screen. You only do this once.
+**3. Pair them.** A 10-second intro plays on both, then your Mac shows a code. Tap **Scan code** on your phone and point it at the screen. You only do this once.
 
 > **If macOS blocks the app,** go to **System Settings → Privacy & Security** and click **Open Anyway**. This happens once.
 
@@ -61,7 +61,7 @@ Tap **Send to Mac** in Quick Settings, on selected text, or in the Share menu. T
 <td width="50%" valign="top">
 
 ### 📂 Files of any size
-Drag a file onto the Twining icon. If your Wi-Fi drops halfway, it carries on from where it stopped.
+Drag a file onto the Twining panel. If your Wi-Fi drops halfway, it carries on from where it stopped.
 
 </td>
 <td width="50%" valign="top">
@@ -78,7 +78,7 @@ The two strands twine when you're connected, relax when you pause, and part when
 <table>
 <tr>
 <td width="50%" align="center"><img src="docs/screenshots/mac-pairing.png" alt="Mac panel with a pairing code" width="380"><br><sub><b>Pair:</b> the code works once and expires after 2 minutes</sub></td>
-<td width="50%" align="center"><img src="docs/screenshots/mac-connected.png" alt="Mac panel, connected to a Pixel 8" width="380"><br><sub><b>Connected:</b> text copied on the Mac, already on the phone</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/mac-connected.png" alt="Mac panel, connected to a phone" width="380"><br><sub><b>Connected:</b> text copied on the Mac, already on the phone</sub></td>
 </tr>
 <tr>
 <td width="50%" align="center"><img src="docs/screenshots/phone-connected.png" alt="Phone with the address copied on the Mac in its clipboard" width="260"><br><sub><b>Received:</b> Android's own clipboard bubble shows the address copied on the Mac</sub></td>
