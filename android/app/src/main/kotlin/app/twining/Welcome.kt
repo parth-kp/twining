@@ -145,7 +145,7 @@ class Show(context: Context) {
     internal fun words(state: State) = when (phase) {
         Phase.FILM -> cues.firstOrNull { t in it.from..it.to }?.let { Words(it.text, null, t - it.from, ease((it.to - t) / .22f)) }
         Phase.PAIR -> Words("Now, yours.", state.notice ?: "Open Twining on your computer, then scan the code it shows.", since - .4f, 1f)
-        Phase.JOIN -> Words("Connected.", "${state.macName} and your phone are tied together.", since, 1f)
+        Phase.JOIN -> Words("Connected.", "${state.names} and your ${if (state.me.icon == "tablet") "tablet" else "phone"} are tied together.", since, 1f)
         Phase.DONE -> Words("Try it.", if (sentAt < 0) "Copy anything on your computer, then paste it here." else "That’s all there is to it.", since, 1f)
     }
 

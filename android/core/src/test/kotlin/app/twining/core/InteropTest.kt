@@ -9,11 +9,14 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManager
 import javax.net.ssl.KeyManagerFactory
 import kotlin.concurrent.thread
@@ -22,34 +25,56 @@ import kotlin.random.Random
 /** Runs the phone side against the real Mac hub (TwiningPeer). */
 class InteropTest {
     private val peerPath = System.getProperty("twining.peer").orEmpty()
+    private val secondPath = System.getProperty("twining.peer2").orEmpty().ifEmpty { peerPath }
     private val dir = Files.createTempDirectory("twining").toFile()
-    private val lines = LinkedBlockingQueue<String>()
-    private lateinit var mac: Process
-    private lateinit var link: PairLink
     private val phone by lazy { keys("phone") }
+    private lateinit var mac: Computer
+    private val all = mutableListOf<Computer>()
+    private val link get() = mac.link
+
+    inner class Computer(path: String, val home: File) {
+        private val lines = LinkedBlockingQueue<String>()
+        val process: Process = ProcessBuilder(path, File(home, "state").path, File(home, "down").path).redirectErrorStream(true).start()
+        val link: PairLink
+
+        init {
+            all += this
+            thread(isDaemon = true) { runCatching { process.inputStream.bufferedReader().forEachLine(lines::put) } }
+            link = PairLink.parse(expect("QR ").removePrefix("QR "))!!
+        }
+
+        fun expect(prefix: String, seconds: Long = 8): String {
+            val seen = mutableListOf<String>()
+            while (true) {
+                val l = lines.poll(seconds, TimeUnit.SECONDS) ?: throw AssertionError("no '$prefix', saw $seen")
+                if (l.startsWith(prefix)) return l
+                seen += l
+            }
+        }
+
+        /** Lines with [prefix] that arrive within [ms]. */
+        fun all(prefix: String, ms: Long): List<String> {
+            Thread.sleep(ms)
+            return generateSequence { lines.poll() }.filter { it.startsWith(prefix) }.toList()
+        }
+
+        fun tell(s: String) = process.outputStream.run { write("$s\n".toByteArray()); flush() }
+    }
 
     @Before fun start() {
         assumeTrue("set -PtwiningPeer to run", peerPath.isNotEmpty())
-        mac = ProcessBuilder(peerPath, File(dir, "state").path, File(dir, "down").path).redirectErrorStream(true).start()
-        thread(isDaemon = true) { mac.inputStream.bufferedReader().forEachLine(lines::put) }
-        link = PairLink.parse(expect("QR ").removePrefix("QR "))!!
+        mac = Computer(peerPath, dir)
     }
 
+    private fun second() = Computer(secondPath, File(dir, "two").apply { mkdirs() })
+
     @After fun stop() {
-        if (::mac.isInitialized) mac.destroy()
+        all.forEach { it.process.destroy() }
         dir.deleteRecursively()
     }
 
-    private fun expect(prefix: String): String {
-        val seen = mutableListOf<String>()
-        while (true) {
-            val l = lines.poll(8, TimeUnit.SECONDS) ?: throw AssertionError("no '$prefix', saw $seen")
-            if (l.startsWith(prefix)) return l
-            seen += l
-        }
-    }
-
-    private fun tell(s: String) = mac.outputStream.run { write("$s\n".toByteArray()); flush() }
+    private fun expect(prefix: String) = mac.expect(prefix)
+    private fun tell(s: String) = mac.tell(s)
 
     private fun keys(name: String): Array<KeyManager> {
         val f = File(dir, "$name.p12")
@@ -63,7 +88,7 @@ class InteropTest {
     }
 
     private fun dial(keys: Array<KeyManager>, channel: String, dir: String? = null, secret: String? = null, mac: Mac = link.mac) =
-        Dialer(keys, "Test Phone").open(mac, "127.0.0.1", mac.port, channel, dir, secret).first
+        Dialer(keys) { Me("Test Phone", "phone") }.open(mac, "127.0.0.1", mac.port, channel, dir, secret).conn
 
     private class Seen : ClipChannel.Events {
         val clips = LinkedBlockingQueue<Clip>()
@@ -73,14 +98,20 @@ class InteropTest {
         override fun paused(on: Boolean) = pauses.put(on)
         override fun filesWaiting() = files.put(Unit)
         override fun unpaired() {}
+        fun text() = clips.poll(5, TimeUnit.SECONDS)?.let { String(it.data) }
     }
 
-    private fun pair(seen: Seen = Seen()): ClipChannel {
-        val ch = ClipChannel(dial(phone, "clip", secret = link.secret), seen)
+    private fun pair(seen: Seen = Seen(), share: Share = Share(), peer: Share.Peer = share.Peer(), to: Computer = mac, secret: String? = to.link.secret): ClipChannel {
+        val ch = ClipChannel(dial(phone, "clip", secret = secret, mac = to.link.mac), seen, share, peer)
         thread(isDaemon = true) { runCatching { ch.run() } }
         assertEquals(false, seen.pauses.poll(5, TimeUnit.SECONDS))
         return ch
     }
+
+    /** Copies from a 1.2 computer in the first 3 seconds count as old. */
+    private fun settle() = Thread.sleep(3_200)
+
+    private fun text(s: String) = Clip("text", "text/plain", "Text", s.toByteArray())
 
     private fun source(data: ByteArray, name: String = "a.bin", open: () -> InputStream = { ByteArrayInputStream(data) }) =
         Source(name, "application/octet-stream", data.size.toLong(), open = open)
@@ -90,14 +121,16 @@ class InteropTest {
 
     @Test fun clipsBothWays() {
         val seen = Seen()
-        val ch = pair(seen)
-        assertTrue(ch.send(Clip("text", "text/plain", "Text", "héllo 👋\nline two".toByteArray())))
+        val share = Share()
+        val ch = pair(seen, share)
+        assertEquals(1, share.publish(text("héllo 👋\nline two")))
         expect("CLIP text")
+        settle()
         tell("text from the mac")
         assertEquals("from the mac", String(seen.clips.poll(5, TimeUnit.SECONDS)!!.data))
         expect("SENT true")
         val img = Random(1).nextBytes(12_000_000)
-        assertTrue(ch.send(Clip("image", "image/png", "x.png", img)))
+        assertEquals(1, share.publish(Clip("image", "image/png", "x.png", img)))
         assertEquals("CLIP image ${img.size} ${sha(img)}", expect("CLIP image"))
         assertTrue(ch.check())
     }
@@ -195,7 +228,7 @@ class InteropTest {
             Thread.sleep(600)
         }
         assertFalse(File(dir, "down/a.bin").exists())
-        assertTrue(File(dir, "state/partial").listFiles().orEmpty().isEmpty())
+        assertEquals(emptyList<File>(), File(dir, "state/partial").walk().filter { it.isFile }.toList())
     }
 
     @Test fun clearsAbandonedFiles() {
@@ -227,17 +260,115 @@ class InteropTest {
 
     @Test fun pauseAndUnpair() {
         val seen = Seen()
-        val ch = pair(seen)
+        val share = Share()
+        val conn = dial(phone, "clip", secret = link.secret)
+        val ch = ClipChannel(conn, seen, share, share.Peer())
+        thread(isDaemon = true) { runCatching { ch.run() } }
+        assertEquals(false, seen.pauses.poll(5, TimeUnit.SECONDS))
         tell("pause")
         assertEquals(true, seen.pauses.poll(5, TimeUnit.SECONDS))
         tell("text secret")
         expect("SENT false")
         assertNull(seen.clips.poll(300, TimeUnit.MILLISECONDS))
-        ch.pause(false)
+        assertEquals("nothing reaches a paused computer", 0, share.publish(text("no")))
+        if (conn.v < 2) share.pause(false) else tell("resume")
         expect("STATE connected paused=false")
+        share.pause(true)
+        assertEquals(0, share.publish(text("no")))
+        share.pause(false)
+        assertEquals("nothing arrives late", emptyList<String>(), mac.all("CLIP", 500))
+        assertEquals(1, share.publish(text("yes")))
         tell("unpair")
         expect("STATE unpaired")
         Thread.sleep(200)
         assertThrows(IOException::class.java) { dial(phone, "clip") }
+    }
+
+    @Test fun passesCopiesBetweenComputers() {
+        val pc = second()
+        val share = Share()
+        val (a, b) = Seen() to Seen()
+        pair(a, share)
+        pair(b, share, to = pc)
+        settle()
+        tell("text from the mac")
+        assertEquals("CLIP text 12 from the mac", pc.expect("CLIP"))
+        assertEquals("from the mac", a.text())
+        pc.tell("text from the pc")
+        assertEquals("CLIP text 11 from the pc", mac.expect("CLIP"))
+        assertEquals(2, share.publish(text("from the phone")))
+        assertEquals("CLIP text 14 from the phone", mac.expect("CLIP"))
+        assertEquals("CLIP text 14 from the phone", pc.expect("CLIP"))
+        assertEquals("nothing comes round again", emptyList<String>(), mac.all("CLIP", 800) + pc.all("CLIP", 0))
+        assertTrue(a.clips.isEmpty())
+        assertEquals("from the pc", b.text())
+        assertTrue(b.clips.isEmpty())
+    }
+
+    @Test fun nothingRepeatsInATriangle() {
+        val pc = second()
+        val share = Share()
+        val (a, b) = Seen() to Seen()
+        pair(a, share)
+        pair(b, share, to = pc)
+        assumeTrue("computers from 1.3", listOf(mac, pc).all { c -> dial(phone, "file", "up", mac = c.link.mac).run { close(); v >= 2 } })
+        pc.tell("pair")
+        pc.expect("QR ")
+        tell("dial 127.0.0.1 ${pc.link.mac.port}")
+        assertEquals(expect("DIGITS"), pc.expect("DIGITS"))
+        tell("yes")
+        pc.tell("yes")
+        Thread.sleep(2_000)
+        repeat(5) { n ->
+            tell("text mac $n")
+            assertEquals("CLIP text 5 mac $n", pc.expect("CLIP"))
+            assertEquals("mac $n", a.clips.poll(5, TimeUnit.SECONDS)?.let { String(it.data) } ?: b.text())
+            Thread.sleep(300)
+            assertEquals(2, share.publish(text("phone $n")))
+            assertEquals("CLIP text 7 phone $n", expect("CLIP"))
+            assertEquals("CLIP text 7 phone $n", pc.expect("CLIP"))
+            Thread.sleep(300)
+        }
+        assertEquals(emptyList<String>(), mac.all("CLIP", 1_000) + pc.all("CLIP", 0))
+        assertTrue(a.clips.isEmpty() && b.clips.isEmpty())
+    }
+
+    @Test fun catchesUpOnceWhenBack() {
+        val pc = second()
+        val share = Share()
+        val away = share.Peer()
+        pair(share = share)
+        pair(share = share, peer = away, to = pc).close()
+        Thread.sleep(300)
+        assertEquals(1, share.publish(text("while away")))
+        val again = pair(share = share, peer = away, to = pc, secret = null)
+        assertEquals("CLIP text 10 while away", pc.expect("CLIP"))
+        again.close()
+        Thread.sleep(300)
+        pair(share = share, peer = away, to = pc, secret = null)
+        assertEquals("only once", emptyList<String>(), pc.all("CLIP", 800))
+    }
+
+    @Test fun oneFileToTwoComputersAtOnce() {
+        val pc = second()
+        val data = Random(6).nextBytes(30_000_000)
+        val file = File(dir, "shared.bin").apply { writeBytes(data) }
+        pair()
+        pair(to = pc)
+        val open = RandomAccessFile(file, "r")
+        val released = AtomicInteger()
+        val both = Source("shared.bin", "application/octet-stream", data.size.toLong(), release = { released.incrementAndGet(); open.close() }) { FileReader(open.channel) }.copies(2)
+        assertNotEquals(both[0].id, both[1].id)
+        listOf(both[0] to mac, both[1] to pc).map { (src, to) ->
+            CompletableFuture.runAsync {
+                val c = dial(phone, "file", "up", mac = to.link.mac)
+                Transfer.send(src, c, quiet)
+                c.send(header("bye"))
+                src.release()
+                src.release()
+            }
+        }.forEach { it.get(30, TimeUnit.SECONDS) }
+        for (home in listOf(dir, pc.home)) assertEquals(sha(data), sha(File(home, "down/shared.bin").readBytes()))
+        assertEquals(1, released.get())
     }
 }

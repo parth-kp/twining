@@ -1,5 +1,6 @@
 package app.twining.core
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.DataInputStream
@@ -18,13 +19,16 @@ class DeniedException : IOException("not paired")
 class CancelledException : IOException("cancelled")
 class DamagedException(message: String) : IOException(message)
 
-class Frame(val header: JSONObject, val body: ByteArray) {
+/** [at] is when the header arrived, which can be long before the body has. */
+class Frame(val header: JSONObject, val body: ByteArray, val at: Long = 0) {
     val type: String get() = header.optString("t")
     val id: String get() = header.optString("id")
 }
 
 fun header(type: String, vararg fields: Pair<String, Any?>) =
     JSONObject().put("t", type).also { h -> fields.forEach { (k, v) -> h.put(k, v) } }
+
+internal fun JSONObject.text(key: String) = optString(key).ifEmpty { null }
 
 fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
@@ -36,7 +40,10 @@ internal fun bodyLimit(type: String) = when (type) {
     else -> 0
 }
 
-class FrameConn(private val socket: SSLSocket) {
+/** [v] is the protocol version the other side speaks. */
+class FrameConn(private val socket: SSLSocket, val clock: () -> Long = System::currentTimeMillis) {
+    var v = 1
+        internal set
     private val input = DataInputStream(socket.inputStream.buffered(64 shl 10))
     private val output = socket.outputStream
 
@@ -61,19 +68,47 @@ class FrameConn(private val socket: SSLSocket) {
         } catch (e: JSONException) {
             throw IOException("bad frame", e)
         }
+        val at = clock()
         val size = header.optLong("size", 0)
         if (size !in 0..bodyLimit(header.optString("t")).toLong()) throw IOException("bad frame")
-        return Frame(header, ByteArray(size.toInt()).also(input::readFully))
+        return Frame(header, ByteArray(size.toInt()).also(input::readFully), at)
     }
 
     fun close() = runCatching { socket.close() }.let { }
 }
 
-/** The Mac this phone is paired with. */
-data class Mac(val name: String, val fingerprint: String, val hosts: List<String>, val port: Int)
+/** A paired computer. [label] and [ownIcon] replace its name and icon on this device only. */
+data class Mac(
+    val name: String, val fingerprint: String, val hosts: List<String>, val port: Int,
+    val icon: String? = null, val v: Int = 1, val label: String? = null, val ownIcon: String? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("finger", fingerprint).put("hosts", JSONArray(hosts)).put("port", port)
+        .put("icon", icon).put("v", v).put("label", label).put("ownIcon", ownIcon)
 
-class Dialer(private val keys: Array<KeyManager>, private val deviceName: String) {
-    fun open(mac: Mac, host: String, port: Int, channel: String, dir: String? = null, secret: String? = null): Pair<FrameConn, String> {
+    companion object {
+        fun listOf(json: String): List<Mac> = JSONArray(json).let { a -> (0 until a.length()).map { from(a.getJSONObject(it)) } }
+
+        private fun from(j: JSONObject) = Mac(
+            j.getString("name"), j.getString("finger"), j.getJSONArray("hosts").let { h -> (0 until h.length()).map(h::getString) }, j.getInt("port"),
+            j.text("icon"), j.optInt("v", 1), j.text("label"), j.text("ownIcon"),
+        )
+    }
+}
+
+/** What this device calls itself. */
+data class Me(val name: String, val icon: String)
+
+/** At most 63 bytes, the most a name on the network can have. */
+fun shortName(s: String): String {
+    var n = s.trim()
+    while (n.toByteArray().size > 63) n = n.substring(0, n.offsetByCodePoints(n.length, -1))
+    return n.trim()
+}
+
+class Opened(val conn: FrameConn, val name: String, val icon: String?)
+
+class Dialer(private val keys: Array<KeyManager>, private val clock: () -> Long = System::currentTimeMillis, private val me: () -> Me) {
+    fun open(mac: Mac, host: String, port: Int, channel: String, dir: String? = null, secret: String? = null): Opened {
         val ctx = SSLContext.getInstance("TLSv1.3")
         ctx.init(keys, arrayOf(Pin(mac.fingerprint)), null)
         val raw = Socket()
@@ -85,12 +120,15 @@ class Dialer(private val keys: Array<KeyManager>, private val deviceName: String
             val tls = ctx.socketFactory.createSocket(raw, host, port, true) as SSLSocket
             tls.enabledProtocols = arrayOf("TLSv1.3")
             tls.startHandshake()
-            val conn = FrameConn(tls)
-            conn.send(header("hello", "v" to 1, "ch" to channel, "name" to deviceName, "dir" to dir, "secret" to secret))
+            val conn = FrameConn(tls, clock)
+            val (name, icon) = me()
+            conn.send(header("hello", "v" to 2, "ch" to channel, "name" to name, "icon" to icon, "dir" to dir, "secret" to secret))
             val reply = conn.next()
-            if (reply.type != "welcome") throw DeniedException()
+            if (reply.type == "denied") throw DeniedException()
+            if (reply.type != "welcome") throw IOException("expected welcome")
             raw.soTimeout = 0
-            return conn to reply.header.optString("name", mac.name)
+            conn.v = reply.header.optInt("v", 1)
+            return Opened(conn, shortName(reply.header.optString("name")).ifEmpty { mac.name }, reply.header.text("icon"))
         } catch (e: Exception) {
             runCatching { raw.close() }
             throw e

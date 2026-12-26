@@ -4,15 +4,38 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** [release] runs once the file is sent or given up on. */
 class Source(val name: String, val mime: String, val size: Long, val id: String = UUID.randomUUID().toString().uppercase(), val release: () -> Unit = {}, val open: () -> InputStream)
+
+/** One for each of [targets] devices, with its own id. [Source.release] runs once, after the last of them. */
+fun Source.copies(targets: Int): List<Source> {
+    val left = AtomicInteger(targets)
+    return List(targets) {
+        val done = AtomicBoolean()
+        Source(name, mime, size, release = { if (done.compareAndSet(false, true) && left.decrementAndGet() == 0) release() }, open = open)
+    }
+}
+
+/** Reads a file from its own position, so several can read one open file at the same time. */
+class FileReader(private val file: FileChannel) : InputStream() {
+    private var at = 0L
+    override fun read(): Int = ByteArray(1).let { if (read(it) < 0) -1 else it[0].toInt() and 255 }
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        return file.read(ByteBuffer.wrap(b, off, len), at).also { if (it > 0) at += it }
+    }
+}
 
 typealias Progress = (id: String, name: String, done: Long, total: Long) -> Unit
 

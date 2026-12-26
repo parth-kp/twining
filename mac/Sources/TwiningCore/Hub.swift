@@ -358,6 +358,11 @@ public final class Hub {
     }
 
     private func answer(_ c: FrameConn, _ hello: Header, _ fp: String) async throws {
+        // We may be picking this same computer right now, and only its certificate will tell.
+        for _ in 0..<50 {
+            guard let mine = attempt, !mine.listening, mine.fingerprint.isEmpty else { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         if let mine = attempt {
             guard !mine.listening, mine.fingerprint == fp, fp < fingerprint else { return try await c.send(Header("denied")) }
             attempt = nil

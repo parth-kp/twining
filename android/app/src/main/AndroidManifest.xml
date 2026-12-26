@@ -38,6 +38,7 @@
 
         <activity
             android:name=".SendActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/send_to_mac"

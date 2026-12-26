@@ -1,6 +1,5 @@
 package app.twining
 
-import android.app.Activity
 import android.app.PendingIntent
 import android.content.ClipboardManager
 import android.content.ContentResolver
@@ -14,7 +13,12 @@ import android.provider.OpenableColumns
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import app.twining.core.Clip
+import app.twining.core.FileReader
 import app.twining.core.Source
 import java.io.File
 import java.io.FileInputStream
@@ -23,8 +27,9 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /** Invisible. Reads the clipboard once it has focus, which Android requires, or takes shared items. */
-class SendActivity : Activity() {
+class SendActivity : ComponentActivity() {
     private var handled = false
+    private var asking = false
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -47,7 +52,13 @@ class SendActivity : Activity() {
 
     private fun text(s: CharSequence?) {
         if (s.isNullOrEmpty()) return finish("Nothing to send")
-        link.send(Clip("text", "text/plain", "Text", s.toString().toByteArray())) { ok -> finish(if (ok) "Sent to computer" else link.blocked() ?: "That didn't reach your computer") }
+        link.send(Clip("text", "text/plain", "Text", s.toString().toByteArray())) { finish(sent(it)) }
+    }
+
+    /** Paused devices don't count, so one that is away or paused can be the only one left. */
+    private fun sent(n: Int): String {
+        val name = link.state.devices.singleOrNull { it.connected }?.name
+        return if (n == 0) link.blocked() ?: "That didn't arrive. Try again." else if (n == 1) "Sent to ${name ?: "1 device"}" else "Sent to $n devices"
     }
 
     private fun items(uris: List<Uri>) {
@@ -56,14 +67,42 @@ class SendActivity : Activity() {
             // Shared or picked photos travel as files, so the computer saves them. Copied ones go clipboard to clipboard.
             val single = uris.singleOrNull()?.takeIf { foreign(it) && intent.action == CLIPBOARD }
             val image = single?.takeIf { contentResolver.getType(it)?.startsWith("image/") == true }?.let(::asImage)
-            if (image != null) {
-                link.send(image) { ok -> finish(if (ok) "Sent to computer" else "That didn't reach your computer") }
-                return@thread
-            }
-            val sources = uris.filter(::foreign).mapNotNull { runCatching { source(it) }.getOrNull() }
-            if (sources.isNotEmpty()) link.send(sources)
-            runOnUiThread { finish(if (sources.isEmpty()) "Can't read that file" else "Sending to computer") }
+            runOnUiThread { if (image != null) link.send(image) { finish(sent(it)) } else choose(uris.filter(::foreign)) }
         }
+    }
+
+    private fun choose(uris: List<Uri>) {
+        if (uris.isEmpty()) return finish("Can't read that file")
+        val connected = link.state.devices.filter { it.connected }
+        if (connected.size < 2) return files(uris, connected.map { it.id })
+        val name = if (uris.size == 1) runCatching { describe(uris[0]).first }.getOrDefault("1 file") else "${uris.size} files"
+        asking = true
+        link.choosing = true
+        enableEdgeToEdge(SystemBarStyle.dark(0))
+        setContent {
+            SendTo(name, link.state.devices, Prefs(this).targets, { asking = false; link.choosing = false; finish(null) }) { to ->
+                asking = false
+                link.choosing = false
+                Prefs(this).targets = to
+                files(uris, to)
+            }
+        }
+    }
+
+    private fun files(uris: List<Uri>, to: Collection<String>) {
+        val names = link.state.devices.filter { it.id in to }
+        if (names.isEmpty()) return finish(link.blocked() ?: "That didn't arrive. Try again.")
+        thread {
+            val sources = uris.mapNotNull { runCatching { source(it) }.getOrNull() }
+            link.send(sources, to)
+            runOnUiThread { finish(if (sources.isEmpty()) "Can't read that file" else "Sending to ${names.singleOrNull()?.name ?: "${names.size} devices"}") }
+        }
+    }
+
+    /** Leaving the list counts as no. */
+    override fun onStop() {
+        super.onStop()
+        if (asking) { asking = false; link.choosing = false; finish(null) }
     }
 
     /** Null if it is too large for the clipboard and should travel as a file. */
@@ -90,7 +129,8 @@ class SendActivity : Activity() {
         val (name, _) = describe(uri)
         val mime = contentResolver.getType(uri) ?: Inbox.mimeOf(name)
         if (fd.statSize >= 0 && runCatching { FileInputStream(fd.fileDescriptor).channel.position(0) }.isSuccess) {
-            return Source(name, mime, fd.statSize) { FileInputStream(fd.fileDescriptor).also { it.channel.position(0) }.let(::KeepOpen) }
+            val file = FileInputStream(fd.fileDescriptor).channel
+            return Source(name, mime, fd.statSize, release = { fd.close() }) { FileReader(file) }
         }
         val copy = File(outgoing(this).apply { mkdirs() }, UUID.randomUUID().toString())
         try {
@@ -118,14 +158,10 @@ class SendActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun uris(): List<Uri> = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
 
-    private fun finish(message: String) {
-        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+    private fun finish(message: String?) {
+        if (message != null) Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
         finish()
         overridePendingTransition(0, 0)
-    }
-
-    private class KeepOpen(private val i: FileInputStream) : java.io.FilterInputStream(i) {
-        override fun close() {}
     }
 
     companion object {
@@ -155,7 +191,7 @@ class SendTile : TileService() {
         // Only runs while the tile is in Quick Settings, so this also covers tiles added before the suggestion existed.
         added()
         qsTile?.run {
-            state = if (link.state.status == Status.CONNECTED && !link.state.paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            state = if (link.blocked() == null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             subtitle = "Send clipboard"
             updateTile()
         }

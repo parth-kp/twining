@@ -74,7 +74,7 @@ class LinkService : Service() {
 
     private fun render(s: State) {
         if (s.status == Status.UNPAIRED) return stopSelf()
-        val key = "${s.status}${s.macName}${s.paused}"
+        val key = "${s.status}${s.names}${s.connectedNames}${s.paused}"
         if (key != shown) {
             shown = key
             notes.notify(1, status(s))
@@ -83,14 +83,14 @@ class LinkService : Service() {
 
     private fun status(s: State): Notification {
         val title = when {
-            s.status != Status.CONNECTED -> "Looking for ${s.macName}"
             s.paused -> "Paused"
-            else -> "Connected to ${s.macName}"
+            s.status != Status.CONNECTED -> "Looking for ${s.names}"
+            else -> "Connected to ${s.connectedNames}"
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val b = Notification.Builder(this, "link").setSmallIcon(R.drawable.ic_twine).setContentTitle(title).setContentIntent(open)
             .setOngoing(true).setShowWhen(false).setColor(0xFF2746E8.toInt())
-        if (s.status == Status.CONNECTED) {
+        if (s.status == Status.CONNECTED || s.paused) {
             if (!s.paused) b.addAction(action("Send clipboard", SendActivity.clipboard(this)))
             val toggle = Intent(this, LinkService::class.java).setAction(if (s.paused) RESUME else PAUSE)
             b.addAction(Notification.Action.Builder(null, if (s.paused) "Resume" else "Pause", PendingIntent.getService(this, 2, toggle, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())

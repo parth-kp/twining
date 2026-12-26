@@ -21,6 +21,13 @@ class Inbox(private val context: Context) {
     private val prefs = Prefs(context)
     private val clipboard = context.getSystemService(ClipboardManager::class.java)
 
+    /** Called for copies made by other apps, but only while Android lets us notice them. */
+    var onCopied: () -> Unit = {}
+
+    init {
+        clipboard.addPrimaryClipChangedListener { if (clipboard.primaryClipDescription?.label != "Twining") onCopied() }
+    }
+
     fun text(s: String) = clipboard.setPrimaryClip(ClipData.newPlainText("Twining", s))
 
     fun image(clip: Clip) {

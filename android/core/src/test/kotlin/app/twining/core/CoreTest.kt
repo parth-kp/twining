@@ -24,4 +24,19 @@ class CoreTest {
         assertEquals("a_b.txt", SafeName.clean("a:b.txt"))
         assertTrue(SafeName.clean("é".repeat(400) + ".pdf").let { it.endsWith(".pdf") && it.toByteArray().size <= 200 })
     }
+
+    @Test fun computersSurviveStorage() {
+        val macs = listOf(
+            Mac("Mac \"Pro\"", "a".repeat(64), listOf("10.0.0.2", "10.0.0.3"), 47811),
+            Mac("PC", "b".repeat(64), emptyList(), 5, "game", 2, "Gaming", "bolt"),
+        )
+        assertEquals(macs, Mac.listOf(org.json.JSONArray(macs.map { it.toJson() }).toString()))
+    }
+
+    @Test fun shortNames() {
+        assertEquals("Pixel 9", shortName("  Pixel 9 "))
+        val s = shortName("👋".repeat(40))
+        assertEquals(15, s.codePointCount(0, s.length))
+        assertEquals("👋".repeat(15), s)
+    }
 }

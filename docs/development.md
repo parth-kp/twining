@@ -147,7 +147,7 @@ Back up the keystore. Android won't install an update signed with a different ke
 3. Sign the update file, then upload all four files to the release.
 
 ```bash
-swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.2.0 dist/Twining.dmg 1.2.0 4 dist/twining.apk 1.2.0 4 dist/update.json dist/Twining-Setup.exe 1.2.0
+swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.3.0 dist/Twining.dmg 1.3.0 5 dist/twining.apk 1.3.0 5 dist/update.json dist/Twining-Setup.exe 1.3.0
 ```
 
 The installer is built on GitHub: take `installer` from the latest run of the Windows workflow.

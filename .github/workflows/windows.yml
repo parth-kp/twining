@@ -29,7 +29,7 @@ jobs:
         run: python scripts/mesh-test.py "$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe"
       - name: Android code against Windows
         working-directory: android
-        run: ./gradlew.bat :core:test --tests "*InteropTest*" "-PtwiningPeer=$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe" --console=plain
+        run: ./gradlew.bat :core:test --tests "*InteropTest*" "-PtwiningPeer=$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe" "-PtwiningPeer2=$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe" --console=plain
   app:
     runs-on: windows-latest
     timeout-minutes: 30

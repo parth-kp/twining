@@ -203,6 +203,24 @@ def frozen(make):
     b.until("didn't catch up", lambda: b.clips("and back"), 45)
 
 
+def crossing(make):
+    """Large copies both ways at once must not leave each side waiting for the other to read."""
+    a, b = make("A"), make("B")
+    join(a, b)
+    for p in (a, b):
+        for i in range(3):
+            open(f"{p.dir}/{i}.png", "wb").write(os.urandom(12_000_000))
+    for i in range(3):
+        for p in (a, b):
+            p.say(f"image {p.dir}/{i}.png")
+        time.sleep(0.05)
+    time.sleep(0.5)
+    a.say("text after the big ones")
+    b.until("stuck", lambda: b.clips("after the big ones"), 25)
+    b.say("text and the other way")
+    a.until("stuck", lambda: a.clips("and the other way"), 25)
+
+
 def files(make):
     a, b, c = make("A"), make("B"), make("C")
     join(a, b)
@@ -243,7 +261,7 @@ def run(test, kinds):
             p.stop()
 
 
-tests = [pairing, both_pick_each_other, chain, triangle, files] + ([frozen] if os.name != "nt" else [])
+tests = [pairing, both_pick_each_other, chain, triangle, crossing, files] + ([frozen] if os.name != "nt" else [])
 mixes = [[k] for k in KINDS] + ([KINDS, KINDS[::-1]] if len(KINDS) > 1 else [])
 with ThreadPoolExecutor(6) as pool:
     results = list(pool.map(lambda x: run(*x), itertools.product(tests, mixes)))
