@@ -133,13 +133,20 @@ class SendActivity : Activity() {
 }
 
 class SendTile : TileService() {
-    override fun onTileAdded() {
-        Prefs(this).suggestTile = false
+    override fun onTileAdded() = added()
+
+    override fun onTileRemoved() {
+        Prefs(this).hasTile = false
+    }
+
+    private fun added() = Prefs(this).run {
+        hasTile = true
+        suggestTile = false
     }
 
     override fun onStartListening() {
         // Only runs while the tile is in Quick Settings, so this also covers tiles added before the suggestion existed.
-        Prefs(this).suggestTile = false
+        added()
         qsTile?.run {
             state = if (link.state.status == Status.CONNECTED && !link.state.paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             subtitle = "Send clipboard"

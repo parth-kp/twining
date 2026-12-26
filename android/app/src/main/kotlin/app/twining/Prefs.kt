@@ -5,6 +5,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 
+enum class Tip { ADD_TILE, USE_TILE }
+
 /** Kept apart from the pairing, which is cleared on unpairing. */
 class Prefs(private val context: Context) {
     private val store = context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -22,6 +24,13 @@ class Prefs(private val context: Context) {
     var suggestTile: Boolean
         get() = store.getBoolean("suggestTile", true)
         set(v) = store.edit().putBoolean("suggestTile", v).apply()
+
+    var hasTile: Boolean
+        get() = store.getBoolean("hasTile", false)
+        set(v) = store.edit().putBoolean("hasTile", v).apply()
+
+    /** True the first time it is asked about [tip], so nobody is taught the same thing twice. */
+    fun firstTime(tip: Tip): Boolean = !store.getBoolean("taught$tip", false).also { store.edit().putBoolean("taught$tip", true).apply() }
 
     fun choose(tree: Uri?) {
         val old = folder?.first

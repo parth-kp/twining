@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { Prefs(this) }
     private val updater get() = (application as App).updater
     private var autoUpdate by mutableStateOf(true)
-    private var suggestTile by mutableStateOf(false)
+    private var tip by mutableStateOf<Tip?>(null)
     private var folder by mutableStateOf<String?>(null)
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) startActivity(SendActivity.files(this, it)) }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) saveTo(it) }
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         }
         folder = prefs.folder?.second
         autoUpdate = prefs.autoUpdate
-        suggestTile = prefs.suggestTile
+        if (prefs.suggestTile) tip = Tip.ADD_TILE
         val seen = getSharedPreferences("app", MODE_PRIVATE)
         if (!link.paired && !seen.getBoolean("welcomed", false)) {
             enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
@@ -62,11 +62,11 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge()
                 }
             } ?: Screen(
-                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, suggestTile),
+                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, tip),
                 Actions(
                     scan = ::scan,
                     pause = { link.setPaused(!link.state.paused) },
-                    send = { startActivity(SendActivity.clipboard(this)) },
+                    send = { startActivity(SendActivity.clipboard(this)); teach() },
                     files = { runCatching { pickFiles.launch(arrayOf("*/*")) } },
                     folder = { runCatching { pickFolder.launch(null) } },
                     downloads = { saveTo(null) },
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                     cancel = link::cancelTransfer,
                     unpair = link::unpair,
                     tile = if (Build.VERSION.SDK_INT >= 33) ::addTile else null,
-                    noTile = ::closeSuggestion,
+                    closeTip = ::closeTip,
                 ),
             )
         }
@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
     /** The tile can be added from the shade, which covers this screen without stopping it. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) suggestTile = prefs.suggestTile
+        if (hasFocus && tip == Tip.ADD_TILE && prefs.hasTile) closeTip()
     }
 
     override fun onStop() {
@@ -156,17 +156,29 @@ class MainActivity : ComponentActivity() {
             ComponentName(this, SendTile::class.java), getString(R.string.app_name), Icon.createWithResource(this, R.drawable.ic_twine), mainExecutor,
         ) {
             when (it) {
-                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED, StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> closeSuggestion()
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> closeTip()
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
+                    prefs.hasTile = true
+                    closeTip()
+                }
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
-                    closeSuggestion()
+                    prefs.hasTile = true
+                    closeTip()
                     Toast.makeText(this, "Twining is already in Quick Settings", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
-    private fun closeSuggestion() {
+    /** Sending from the app is the moment to show that the tile does the same. */
+    private fun teach() {
+        if (tip != null) return
+        val lesson = if (prefs.hasTile) Tip.USE_TILE else Tip.ADD_TILE
+        if (prefs.firstTime(lesson)) tip = lesson
+    }
+
+    private fun closeTip() {
         prefs.suggestTile = false
-        suggestTile = false
+        tip = null
     }
 }

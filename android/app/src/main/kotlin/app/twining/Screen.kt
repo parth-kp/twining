@@ -52,10 +52,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?, val noTile: () -> Unit)
+class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?, val closeTip: () -> Unit)
 
 /** [folder] is null for Downloads. [ready] is a version waiting to be installed. */
-class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val suggestTile: Boolean)
+class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val tip: Tip?)
 
 private class Palette(val bg: Color, val card: Color, val ink: Color, val soft: Color, val line: Color, val mac: Color, val phone: Color, val button: Color, val onButton: Color)
 
@@ -119,9 +119,9 @@ private fun ColumnScope.Paired(state: State, set: Choices, act: Actions) {
         if (hint != null) Label(hint, 15, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = c.soft, align = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         if (state.moving != null) MovingCard(state.moving, act.cancel) else if (state.last != null) LastCard(state.last)
-        if (on && set.suggestTile) {
+        if (on && set.tip != null) {
             Spacer(Modifier.height(10.dp))
-            TileCard(act)
+            TipCard(set.tip, act)
         }
     }
     val ready = on && !state.paused
@@ -190,16 +190,21 @@ private fun LastCard(item: Item) {
 }
 
 @Composable
-private fun TileCard(act: Actions) {
+private fun TipCard(tip: Tip, act: Actions) {
+    val add = if (tip == Tip.ADD_TILE) act.tile else null
     val c = Colors.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Send with one tap", 16, FontWeight.Medium, Modifier.weight(1f))
-            RoundButton(CLOSE, "Close suggestion", act.noTile)
+            Label(if (tip == Tip.ADD_TILE) "Send with one tap" else "Even quicker next time", 16, FontWeight.Medium, Modifier.weight(1f))
+            RoundButton(CLOSE, "Close tip", act.closeTip)
         }
-        val how = if (act.tile != null) "" else " Swipe down twice, tap the pencil and drag Twining up."
-        Label("Add Twining to Quick Settings to send what you copied from any app.$how", 14, color = c.soft, modifier = Modifier.padding(end = 8.dp, bottom = if (act.tile != null) 0.dp else 12.dp))
-        if (act.tile != null) Box(Modifier.press(onClick = act.tile).heightIn(min = 48.dp).padding(end = 16.dp), Alignment.CenterStart) { Label("Add to Quick Settings", 15, FontWeight.SemiBold, color = c.mac) }
+        val text = when {
+            tip == Tip.USE_TILE -> "Swipe down from the top of the screen and tap the Twining tile. It sends what you copied, from any app."
+            add != null -> "Add Twining to Quick Settings to send what you copied from any app."
+            else -> "Add Twining to Quick Settings to send what you copied from any app. Swipe down twice, tap the pencil and drag Twining up."
+        }
+        Label(text, 14, color = c.soft, modifier = Modifier.padding(end = 8.dp, bottom = if (add != null) 0.dp else 12.dp))
+        if (add != null) Box(Modifier.press(onClick = add).heightIn(min = 48.dp).padding(end = 16.dp), Alignment.CenterStart) { Label("Add to Quick Settings", 15, FontWeight.SemiBold, color = c.mac) }
     }
 }
 
