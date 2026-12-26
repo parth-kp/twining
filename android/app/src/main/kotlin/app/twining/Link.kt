@@ -53,7 +53,7 @@ class Link(private val context: Context) {
 
     /** Set by the service: called on the main thread after every state change. */
     var onState: (State) -> Unit = {}
-    var onFile: (name: String, uri: Uri) -> Unit = { _, _ -> }
+    var onFile: (name: String, uri: Uri, place: String) -> Unit = { _, _, _ -> }
 
     /** True while the app's screen is open: retry quickly instead of backing off to save battery. */
     @Volatile var watched = false
@@ -309,10 +309,10 @@ class Link(private val context: Context) {
         val conn = openFiles("down") ?: return
         try {
             while (Transfer.receive(conn, partials, progress(false)) { part, name, _ ->
-                    val uri = inbox.file(part, name)
+                    val (uri, place) = inbox.file(part, name)
                     val size = part.length()
                     update { it.copy(last = Item("file", name, size, false), moving = null, notice = null) }
-                    main.post { onFile(name, uri); Buzz.tick(context) }
+                    main.post { onFile(name, uri, place); Buzz.tick(context) }
                 }) Unit
         } catch (e: DamagedException) {
             notice("A file arrived damaged and was discarded. Send it again.")

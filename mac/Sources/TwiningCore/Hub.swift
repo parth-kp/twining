@@ -6,7 +6,7 @@ public final class Hub {
 
     public struct Item: Equatable {
         public enum Kind: String { case text, image, file }
-        public var kind: Kind, name: String, size: Int64, outgoing: Bool, date = Date()
+        public var kind: Kind, name: String, size: Int64, outgoing: Bool, date = Date(), url: URL? = nil
     }
 
     public struct Moving: Equatable {
@@ -31,7 +31,8 @@ public final class Hub {
     public var onConnected: () -> Void = {}
     public var onResumed: () -> Void = {}
 
-    private let dir: URL, downloads: URL, name: String
+    public var downloads: URL
+    private let dir: URL, name: String
     private let gate: Gate, server: Server
     private let fingerprint: String
     private var clip: FrameConn?
@@ -286,14 +287,14 @@ public final class Hub {
             while let url = try await Transfer.receive(on: c, into: downloads, partials: partials, progress: progress(outgoing: false)) {
                 got.append(url)
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                last = Item(kind: .file, name: url.lastPathComponent, size: Int64(size), outgoing: false)
+                last = Item(kind: .file, name: url.lastPathComponent, size: Int64(size), outgoing: false, url: url)
                 moving = nil
                 onChange()
             }
         } catch WireError.hashMismatch {
             notice = "A file arrived damaged and was discarded. Send it again."
         } catch let e as CocoaError where cancelled.isEmpty || e.code != .fileNoSuchFile {
-            notice = "Can't save to Downloads. Check free space and folder access."
+            notice = "Can't save to \(downloads.lastPathComponent). Check free space, or choose another folder in Settings."
         } catch {}
         if movingConn === c { movingConn = nil; moving = nil }
         if !got.isEmpty { onFiles(got) }

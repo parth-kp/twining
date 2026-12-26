@@ -9,6 +9,7 @@ import android.os.Vibrator
 
 class App : Application() {
     val link by lazy { Link(this) }
+    val updater by lazy { Updater(this) }
 }
 
 val Context.link get() = (applicationContext as App).link

@@ -13,9 +13,19 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 
 class LinkService : Service() {
     private val notes by lazy { getSystemService(NotificationManager::class.java) }
+    private val updater get() = (application as App).updater
+    private val handler = Handler(Looper.getMainLooper())
+    private val hourly = object : Runnable {
+        override fun run() {
+            updater.tick()
+            handler.postDelayed(this, 3_600_000)
+        }
+    }
     private var shown = ""
 
     private val screen = object : BroadcastReceiver() {
@@ -35,6 +45,8 @@ class LinkService : Service() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         link.onState = ::render
         link.onFile = ::received
+        updater.onReady = ::updateReady
+        hourly.run()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -50,6 +62,8 @@ class LinkService : Service() {
 
     override fun onDestroy() {
         link.onState = {}
+        updater.onReady = {}
+        handler.removeCallbacks(hourly)
         link.stop()
         unregisterReceiver(screen)
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network)
@@ -87,7 +101,14 @@ class LinkService : Service() {
     private fun action(label: String, i: Intent) =
         Notification.Action.Builder(null, label, PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE)).build()
 
-    private fun received(name: String, uri: Uri) {
+    private fun updateReady(version: String) = notes.notify(
+        2,
+        Notification.Builder(this, "link").setSmallIcon(R.drawable.ic_twine).setColor(0xFF2746E8.toInt())
+            .setContentTitle("Twining $version is ready").setContentText("Tap to update").setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java).putExtra("update", true), PendingIntent.FLAG_IMMUTABLE)).build(),
+    )
+
+    private fun received(name: String, uri: Uri, place: String) {
         val mime = Inbox.mimeOf(name)
         val id = uri.hashCode()
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -96,7 +117,7 @@ class LinkService : Service() {
         notes.notify(
             id,
             Notification.Builder(this, "files").setSmallIcon(R.drawable.ic_twine).setColor(0xFF2746E8.toInt())
-                .setContentTitle("$name received").setContentText("Saved in Downloads").setAutoCancel(true).setContentIntent(pending(0, view))
+                .setContentTitle("$name received").setContentText("Saved in $place").setAutoCancel(true).setContentIntent(pending(0, view))
                 .addAction(Notification.Action.Builder(null, "Open", pending(0, view)).build())
                 .addAction(Notification.Action.Builder(null, "Share", pending(1, Intent.createChooser(send, null))).build())
                 .build(),

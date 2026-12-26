@@ -5,6 +5,7 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,6 +27,12 @@ class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var show by mutableStateOf<Show?>(null)
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val prefs by lazy { Prefs(this) }
+    private val updater get() = (application as App).updater
+    private var autoUpdate by mutableStateOf(true)
+    private var folder by mutableStateOf<String?>(null)
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) startActivity(SendActivity.files(this, it)) }
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) saveTo(it) }
     private val scanner by lazy {
         GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
     }
@@ -37,6 +44,8 @@ class MainActivity : ComponentActivity() {
             // Fetches the scanner early so the first scan opens at once.
             ModuleInstall.getClient(this).installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
         }
+        folder = prefs.folder?.second
+        autoUpdate = prefs.autoUpdate
         val seen = getSharedPreferences("app", MODE_PRIVATE)
         if (!link.paired && !seen.getBoolean("welcomed", false)) {
             enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
@@ -50,23 +59,37 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge()
                 }
             } ?: Screen(
-                link.state, busy,
+                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status),
                 Actions(
                     scan = ::scan,
                     pause = { link.setPaused(!link.state.paused) },
                     send = { startActivity(SendActivity.clipboard(this)) },
+                    files = { runCatching { pickFiles.launch(arrayOf("*/*")) } },
+                    folder = { runCatching { pickFolder.launch(null) } },
+                    downloads = { saveTo(null) },
+                    auto = { prefs.autoUpdate = !autoUpdate; autoUpdate = prefs.autoUpdate },
+                    check = updater::check,
+                    update = { updater.install(this) },
                     cancel = link::cancelTransfer,
                     unpair = link::unpair,
                     tile = if (Build.VERSION.SDK_INT >= 33) ::addTile else null,
                 ),
             )
         }
-        debugPair(intent)
+        opened(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    private fun opened(intent: Intent?) {
         debugPair(intent)
+        if (intent?.getBooleanExtra("update", false) == true && updater.ready != null) {
+            intent.removeExtra("update")
+            updater.install(this)
+        }
     }
 
     override fun onStart() {
@@ -77,6 +100,8 @@ class MainActivity : ComponentActivity() {
             LinkService.start(this)
             link.poke()
         }
+        updater.resume()
+        updater.tick()
     }
 
     override fun onStop() {
@@ -88,6 +113,11 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         show?.sound?.release()
         super.onDestroy()
+    }
+
+    private fun saveTo(tree: Uri?) {
+        prefs.choose(tree)
+        folder = prefs.folder?.second
     }
 
     private fun scan() {

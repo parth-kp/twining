@@ -3,6 +3,7 @@ package app.twining
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -50,7 +52,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?)
+class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?)
+
+/** [folder] is null for Downloads. [ready] is a version waiting to be installed. */
+class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?)
 
 private class Palette(val bg: Color, val card: Color, val ink: Color, val soft: Color, val line: Color, val mac: Color, val phone: Color, val button: Color, val onButton: Color)
 
@@ -59,7 +64,9 @@ private val Dark = Palette(Color(0xFF13173A), Color(0xFF2A2F58), Color(0xFFF1F3F
 private val Colors = staticCompositionLocalOf { Light }
 
 @Composable
-fun Screen(state: State, busy: Boolean, act: Actions) {
+fun Screen(state: State, busy: Boolean, set: Choices, act: Actions) {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    BackHandler(settings) { settings = false }
     CompositionLocalProvider(Colors provides if (isSystemInDarkTheme()) Dark else Light) {
         val c = Colors.current
         Column(
@@ -67,10 +74,13 @@ fun Screen(state: State, busy: Boolean, act: Actions) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).widthIn(max = 480.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label("Twining", 28, FontWeight.Bold, Modifier.weight(1f), spacing = -0.02f)
-                if (state.status == Status.CONNECTED) RoundButton(if (state.paused) PLAY else PAUSE, if (state.paused) "Resume sharing" else "Pause sharing", act.pause)
+                if (settings) RoundButton(BACK, "Back") { settings = false }
+                Label(if (settings) "Settings" else "Twining", 28, FontWeight.Bold, Modifier.weight(1f).padding(start = if (settings) 8.dp else 0.dp), spacing = -0.02f)
+                if (state.status == Status.CONNECTED && !settings) RoundButton(if (state.paused) PLAY else PAUSE, if (state.paused) "Resume sharing" else "Pause sharing", act.pause)
+                if (!settings) RoundButton(SLIDERS, "Settings") { settings = true }
             }
-            if (state.status == Status.UNPAIRED) Unpaired(state, busy, act) else Paired(state, act)
+            if (settings) Settings(state, set, act) { settings = false }
+            else if (state.status == Status.UNPAIRED) Unpaired(state, busy, act) else Paired(state, set, act)
         }
     }
 }
@@ -89,7 +99,7 @@ private fun ColumnScope.Unpaired(state: State, busy: Boolean, act: Actions) {
 }
 
 @Composable
-private fun ColumnScope.Paired(state: State, act: Actions) {
+private fun ColumnScope.Paired(state: State, set: Choices, act: Actions) {
     val c = Colors.current
     val on = state.status == Status.CONNECTED
     Column(Modifier.weight(1f).widthIn(max = 480.dp).verticalScroll(rememberScrollState())) {
@@ -110,12 +120,44 @@ private fun ColumnScope.Paired(state: State, act: Actions) {
         Spacer(Modifier.height(20.dp))
         if (state.moving != null) MovingCard(state.moving, act.cancel) else if (state.last != null) LastCard(state.last)
     }
-    BigButton("Send clipboard", on && !state.paused, act.send)
-    Row(Modifier.fillMaxWidth().widthIn(max = 480.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        if (act.tile != null) TextButton("Add quick tile", c.mac, act.tile)
+    val ready = on && !state.paused
+    BigButton("Send files", ready, act.files)
+    Spacer(Modifier.height(10.dp))
+    BigButton("Send clipboard", ready, act.send, quiet = true)
+    if (set.ready != null) TextButton("Update to version ${set.ready}", c.mac, act.update) else Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun ColumnScope.Settings(state: State, set: Choices, act: Actions, close: () -> Unit) {
+    val c = Colors.current
+    Column(Modifier.weight(1f).widthIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+        Spacer(Modifier.height(20.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(horizontal = 16.dp)) {
+            Setting("Save files to", set.folder ?: "Downloads", "Change", act.folder)
+            if (set.folder != null) Setting("Go back to Downloads", null, "Reset", act.downloads)
+            if (act.tile != null) Setting("Quick Settings tile", "Send your clipboard from any app", "Add", act.tile)
+            Setting("Update automatically", null, if (set.autoUpdate) "On" else "Off", act.auto)
+            if (set.ready != null) Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Update", act.update) else Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Check", act.check)
+        }
+        Spacer(Modifier.height(12.dp))
+        Label("Photos you copy on your computer are also kept in Pictures.", 14, color = c.soft, modifier = Modifier.padding(horizontal = 16.dp))
+    }
+    if (state.status != Status.UNPAIRED) {
         var sure by remember { mutableStateOf(false) }
         LaunchedEffect(sure) { if (sure) { delay(3000); sure = false } }
-        TextButton(if (sure) "Tap again to unpair" else "Unpair", if (sure) c.phone else c.soft) { if (sure) act.unpair() else sure = true }
+        TextButton(if (sure) "Tap again to unpair" else "Unpair ${state.macName}", c.phone) { if (sure) { act.unpair(); close() } else sure = true }
+    }
+}
+
+@Composable
+private fun Setting(title: String, detail: String?, action: String, onClick: () -> Unit) {
+    val c = Colors.current
+    Row(Modifier.fillMaxWidth().press(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Label(title, 16, FontWeight.Medium)
+            if (detail != null) Label(detail, 14, color = c.soft)
+        }
+        Label(action, 15, FontWeight.SemiBold, color = c.mac)
     }
 }
 
@@ -220,12 +262,12 @@ private fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifi
 }
 
 @Composable
-private fun BigButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun BigButton(label: String, enabled: Boolean, onClick: () -> Unit, quiet: Boolean = false) {
     val c = Colors.current
     Box(
-        Modifier.widthIn(max = 480.dp).fillMaxWidth().alpha(if (enabled) 1f else .45f).press(enabled, onClick).clip(CircleShape).background(c.button).heightIn(min = 60.dp).padding(12.dp),
+        Modifier.widthIn(max = 480.dp).fillMaxWidth().alpha(if (enabled) 1f else .45f).press(enabled, onClick).clip(CircleShape).background(if (quiet) c.line else c.button).heightIn(min = 60.dp).padding(12.dp),
         Alignment.Center,
-    ) { Label(label, 18, FontWeight.SemiBold, color = c.onButton) }
+    ) { Label(label, 18, FontWeight.SemiBold, color = if (quiet) c.ink else c.onButton) }
 }
 
 @Composable
@@ -258,3 +300,5 @@ private const val PAUSE = "M9 6v12M15 6v12"
 private const val PLAY = "M8 5l11 7-11 7z"
 private const val OK = "M5 12l5 5 9-10"
 private const val CLOSE = "M7 7l10 10M17 7L7 17"
+private const val BACK = "M15 5l-7 7 7 7"
+private const val SLIDERS = "M4 8h9M19 8h1M4 16h1M11 16h9M16 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6M8 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6"

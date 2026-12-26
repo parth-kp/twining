@@ -20,8 +20,11 @@ android {
         minSdk = 29
         // Staying below 37 avoids the local network runtime permission.
         targetSdk = 36
-        versionCode = 2
+        versionCode = (findProperty("testCode") as String?)?.toInt() ?: 2
         versionName = "1.1"
+        // -PupdateUrl points a test build at a local copy of the update feed.
+        buildConfigField("String", "UPDATE_URL", "\"${findProperty("updateUrl") ?: "https://github.com/parth-kp/twining/releases/latest/download/update.json"}\"")
+        manifestPlaceholders["cleartext"] = hasProperty("updateUrl").toString()
     }
 
     signingConfigs {

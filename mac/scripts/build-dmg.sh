@@ -1,10 +1,13 @@
 #!/bin/bash
-# Builds dist/Twining.dmg, ad-hoc signed, for Apple silicon and Intel.
+# Builds dist/Twining.dmg for Apple silicon and Intel.
+# With TWINING_KEYS set, signs with the certificate in that folder instead of ad hoc. macOS then
+# recognises an update as the same app and keeps its permissions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=1.0.1
+version=${TWINING_VERSION:-1.1.0}
+build=${TWINING_BUILD:-3}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'security delete-keychain "$work/k.keychain-db" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 swift build -c release --product Twining --arch arm64 --arch x86_64
 bin=$(swift build -c release --product Twining --arch arm64 --arch x86_64 --show-bin-path)/Twining
@@ -26,7 +29,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Twining</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleVersion</key><string>$build</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSBonjourServices</key><array><string>_twining._tcp</string></array>
@@ -34,11 +37,24 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>NSDownloadsFolderUsageDescription</key><string>Files from your phone are saved in Downloads.</string>
 </dict></plist>
 PLIST
-codesign --force --sign - --identifier app.twining.mac "$app"
+if [ -n "${TWINING_KEYS:-}" ]; then
+  k="$work/k.keychain-db"
+  security create-keychain -p x "$k"
+  security unlock-keychain -p x "$k"
+  security import "$TWINING_KEYS/mac-signing.p12" -k "$k" -P "$(cat "$TWINING_KEYS/mac-signing-password.txt")" -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple: -s -k x "$k" >/dev/null
+  id=$(security find-identity "$k" | awk '/Twining Updates/{print $2; exit}')
+  # codesign only looks in listed keychains. A home of its own keeps your list as it is.
+  mkdir -p "$work/home/Library/Preferences"
+  HOME="$work/home" security list-keychains -d user -s "$k"
+  HOME="$work/home" codesign --force --sign "$id" --keychain "$k" --timestamp=none --identifier app.twining.mac "$app"
+else
+  codesign --force --sign - --identifier app.twining.mac "$app"
+fi
 codesign --verify --strict "$app"
 ln -s /Applications "$work/dmg/Applications"
 cp "dmg/If macOS blocks Twining.txt" "$work/dmg/"
 cp dmg/DS_Store "$work/dmg/.DS_Store"
 cp dmg/background.tiff "$work/dmg/.background.tiff"
-hdiutil create -quiet -volname Twining -srcfolder "$work/dmg" -format ULFO -ov ../dist/Twining.dmg
-du -sh "$app" ../dist/Twining.dmg
+hdiutil create -quiet -volname Twining -srcfolder "$work/dmg" -format ULFO -ov "${TWINING_OUT:-../dist/Twining.dmg}"
+du -sh "$app" "${TWINING_OUT:-../dist/Twining.dmg}"
