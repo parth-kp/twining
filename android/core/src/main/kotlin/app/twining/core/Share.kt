@@ -21,7 +21,6 @@ class Share(private val clock: () -> Long = System::currentTimeMillis) {
         /** Null until the device has said, and nothing is sent before then. */
         @Volatile var paused: Boolean? = null
             internal set
-        internal var wasPaused = false
     }
 
     private val seen = Recent(256)
@@ -100,10 +99,7 @@ class Share(private val clock: () -> Long = System::currentTimeMillis) {
         newest?.takeIf { it.clip != null && !paused && p.paused == false && it.id !in p.has }
     }
 
-    /** What was copied during its pause doesn't arrive after it. */
     internal fun paused(p: Peer, on: Boolean) = synchronized(this) {
-        if (!on && p.wasPaused) newest?.let { p.has.add(it.id) }
-        p.wasPaused = on
         p.paused = on
     }
 

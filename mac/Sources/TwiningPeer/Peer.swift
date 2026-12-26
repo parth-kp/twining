@@ -3,7 +3,7 @@ import TwiningCore
 
 // Headless Mac side for interop tests: twining-peer <state dir> <downloads dir> [port]
 // stdin: text <s> | image <path> | file <path> | fileto <device> <path> | touch | pause | resume | cancel | unpair | unpairone <device>
-//        pair | dial <host> <port> | yes | no | name <s> | icon <s> | quit
+//        pair | look | pick <name> | dial <host> <port> | yes | no | name <s> | icon <s> | quit
 @main
 @MainActor
 struct PeerTool {
@@ -12,7 +12,7 @@ struct PeerTool {
         signal(SIGPIPE, SIG_IGN)
         let args = CommandLine.arguments
         let hub = try Hub(dir: URL(fileURLWithPath: args[1]), downloads: URL(fileURLWithPath: args[2]), name: ProcessInfo.processInfo.environment["TWINING_NAME"] ?? "Test Mac")
-        var said = "", listed = "", shown = Pairing.idle
+        var said = "", listed = "", near = "", shown = Pairing.idle
         var announced = false
         @MainActor func pair() { print("QR", hub.openPairing() ?? "none") }
         hub.onChange = {
@@ -20,6 +20,8 @@ struct PeerTool {
             if s != said { said = s; print(s) }
             let d = hub.devices.map { "\($0.name)=\($0.connected ? "connected" : "searching")\($0.paused ? ":paused" : "")" }.sorted().joined(separator: ",")
             if d != listed { listed = d; print("DEVICES", d) }
+            let n = hub.nearby.filter(\.canPair).map(\.name).joined(separator: ",")
+            if n != near { near = n; print("NEARBY", n) }
             if hub.pairing != shown {
                 shown = hub.pairing
                 if case .compare(let n, _) = shown { print("DIGITS", n) }
@@ -51,6 +53,8 @@ struct PeerTool {
                         case "unpair": for d in hub.devices { hub.unpair(d.id) }
                         case "unpairone": for d in id(p[1]) { hub.unpair(d) }
                         case "pair": pair()
+                        case "look": break // Showing the code already looks around.
+                        case "pick": if let c = hub.nearby.first(where: { $0.name == p[1] }) { hub.pair(with: c) }
                         case "dial": hub.pair(address: p[1].replacingOccurrences(of: " ", with: ":"))
                         case "yes": hub.confirm(true)
                         case "no": hub.confirm(false)

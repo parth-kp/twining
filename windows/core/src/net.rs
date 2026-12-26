@@ -1,5 +1,5 @@
 use crate::{gate::Gate, identity::{sha256_hex, Identity}};
-use mdns_sd::{ServiceDaemon, ServiceInfo};
+use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use rustls::client::{danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier}, Resumption};
 use rustls::crypto::{ring, verify_tls13_signature, CryptoProvider};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
@@ -115,6 +115,13 @@ pub const SERVICE: &str = "_twining._tcp.local.";
 /// The start of the fingerprint, enough to tell computers apart.
 pub fn short(fingerprint: &str) -> &str {
     fingerprint.get(..16).unwrap_or(fingerprint)
+}
+
+/// Leaves out addresses nobody can reach us on. A Mac may try only the first one it hears.
+pub fn discovery() -> Option<ServiceDaemon> {
+    let d = ServiceDaemon::new().ok()?;
+    d.disable_interface(vec![IfKind::IPv6, IfKind::LoopbackV4, IfKind::LoopbackV6]).ok()?;
+    Some(d)
 }
 
 /// Returns the full name, needed to withdraw it.

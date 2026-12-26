@@ -12,7 +12,7 @@ class Peer:
         self.start(0)
 
     def start(self, port):
-        self.p = subprocess.Popen([self.exe, f"{self.dir}/state", f"{self.dir}/down", str(port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", env=dict(os.environ, TWINING_NAME=self.name))
+        self.p = subprocess.Popen([self.exe, f"{self.dir}/state", f"{self.dir}/down", str(port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", env=dict(os.environ, TWINING_NAME=self.name, TWINING_NEARBY="1"))
         self.lines, self.log, self.devices = queue.Queue(), [], ""
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
         self.port = int(self.want(r"PORT (\d+)")[1])
@@ -131,6 +131,27 @@ def both_pick_each_other(make):
     b.say("yes")
     a.sees(b)
     b.sees(a)
+
+
+def nearby(make):
+    """Over real mDNS, each finds the other by name and pairs from the list, whichever one picks."""
+    tag = os.urandom(3).hex()
+    for i, picker in enumerate((0, 1)):
+        two = make(f"Left {tag}{i}"), make(f"Right {tag}{i}")
+        for p in two:
+            p.say("pair")
+            p.say("look")
+        for p, other in (two, two[::-1]):
+            p.until(f"never found {other.name}", lambda: any(l.startswith("NEARBY") and other.name in l for l in p.log), 20)
+        a, b = two[picker], two[1 - picker]
+        a.say(f"pick {b.name}")
+        assert a.want(r"DIGITS (\d+)")[1] == b.want(r"DIGITS (\d+)")[1]
+        a.say("yes")
+        b.say("yes")
+        a.sees(b)
+        b.sees(a)
+        a.say("text from the list")
+        once("from the list", b)
 
 
 def chain(make):
@@ -261,7 +282,7 @@ def run(test, kinds):
             p.stop()
 
 
-tests = [pairing, both_pick_each_other, chain, triangle, crossing, files] + ([frozen] if os.name != "nt" else [])
+tests = [pairing, both_pick_each_other, chain, triangle, crossing, files] + ([frozen, nearby] if os.name != "nt" else [])
 mixes = [[k] for k in KINDS] + ([KINDS, KINDS[::-1]] if len(KINDS) > 1 else [])
 with ThreadPoolExecutor(6) as pool:
     results = list(pool.map(lambda x: run(*x), itertools.product(tests, mixes)))

@@ -46,7 +46,7 @@ The sender repeats from 1 for the next file, or sends `{"t":"bye"}`. Either side
 - Each device knows its newest copy: id, time, and for 10 minutes the content. Every change of its own clipboard becomes the newest, including secrets, files and anything copied while paused, but those have no content and are never sent.
 - On `clip`: always `ack` first. Then ignore it if the id was seen before (remember the last 256), if we are paused, or if its time is more than 1 second before our newest. Otherwise it is the newest: use it and pass it on.
 - One rule sends everything. Per link, remember the last id it sent us or acknowledged. While our newest has content and a different id, and neither side is paused, send it. Run this when the newest changes, a link connects, an `ack` arrives or a pause ends. A slow device therefore skips to the latest.
-- Pausing drops the content, so nothing copied before or during a pause arrives after it.
+- Pausing drops our own content, so nothing copied here before or during our pause is sent after it. A device that resumes still gets the newest copy the others made.
 - A `clip` that isn't acknowledged closes only that device's link.
 
 ## Pause between versions

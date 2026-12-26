@@ -249,7 +249,7 @@ impl Hub {
             rt,
             events,
             state: Mutex::new(State { me, paused, lines: peers.into_iter().map(Line::new).collect(), ..Default::default() }),
-            mdns: advertise.then(|| ServiceDaemon::new().ok()).flatten(),
+            mdns: advertise.then(net::discovery).flatten(),
         };
         Ok((Arc::new(hub), rx))
     }

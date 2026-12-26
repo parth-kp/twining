@@ -1,6 +1,6 @@
 //! Headless computer side for interop tests: twining-peer <state dir> <downloads dir> [port]
 //! stdin: text <s> | image <path> | file <path> | fileto <device> <path> | touch | pause | resume | cancel | unpair |
-//! unpairone <device> | pair | dial <host> <port> | yes | no | name <s> | icon <s> | quit
+//! unpairone <device> | pair | look | pick <name> | dial <host> <port> | yes | no | name <s> | icon <s> | quit
 use std::{io::BufRead, path::Path, sync::Arc};
 use twining_core::{sha256_hex, Clip, Event, Hub, Link, Me, Pairing};
 
@@ -16,7 +16,8 @@ fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let rt = tokio::runtime::Runtime::new()?;
     let me = Me { name: std::env::var("TWINING_NAME").unwrap_or("Test PC".into()), icon: "desktop".into() };
-    let (hub, mut events) = Hub::new(Path::new(&args[1]), Path::new(&args[2]), me, false, rt.handle().clone())?;
+    let visible = std::env::var("TWINING_NEARBY").is_ok();
+    let (hub, mut events) = Hub::new(Path::new(&args[1]), Path::new(&args[2]), me, visible, rt.handle().clone())?;
     hub.start(Some(args.get(3).and_then(|p| p.parse().ok()).unwrap_or(0)));
     let (h, handle) = (hub.clone(), rt.handle().clone());
     std::thread::spawn(move || {
@@ -45,6 +46,8 @@ fn main() -> std::io::Result<()> {
                 "unpair" => h.snapshot().devices.iter().for_each(|d| h.unpair(&d.id)),
                 "unpairone" => h.unpair(&device(&h, arg)),
                 "pair" => pair(&h),
+                "look" => h.set_adding(true),
+                "pick" => h.snapshot().nearby.iter().filter(|n| n.name == arg).take(1).for_each(|n| h.pair_nearby(&n.key)),
                 "dial" => h.pair_address(&arg.replace(' ', ":")),
                 "yes" => h.agree(),
                 "no" => h.stop_pairing(),
@@ -56,6 +59,7 @@ fn main() -> std::io::Result<()> {
         std::process::exit(0);
     });
     let (mut said, mut announced, mut listed, mut pairing) = (String::new(), false, String::new(), Pairing::Idle);
+    let mut near = String::new();
     while let Some(e) = events.blocking_recv() {
         match e {
             Event::Changed => {
@@ -72,6 +76,11 @@ fn main() -> std::io::Result<()> {
                 if all != listed {
                     println!("DEVICES {all}");
                     listed = all;
+                }
+                let all = s.nearby.iter().filter(|n| n.ready).map(|n| n.name.clone()).collect::<Vec<_>>().join(",");
+                if all != near {
+                    println!("NEARBY {all}");
+                    near = all;
                 }
                 if s.pairing != pairing {
                     match &s.pairing {

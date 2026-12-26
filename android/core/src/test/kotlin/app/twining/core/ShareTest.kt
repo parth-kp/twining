@@ -154,16 +154,17 @@ class ShareTest {
         assertTrue(Fake(2).ready().quiet("clip"))
     }
 
-    @Test fun nothingFromDuringTheirPauseArrivesAfterIt() {
+    @Test fun aResumedDeviceCatchesUpWithTheOthers() {
         val (a, b) = Fake(2).ready() to Fake(2).ready()
         a.conn.send(header("pause", "on" to true))
         Thread.sleep(150)
-        b.send("private", "private")
-        b.uses("private")
-        a.ready()
+        b.send("one", "one")
+        b.uses("one")
+        b.send("two", "two")
+        b.uses("two")
         assertTrue(a.quiet("clip"))
-        b.send("later", "later")
-        assertEquals("later", a.next("clip").id)
+        a.ready()
+        assertEquals("two", a.next("clip").id)
     }
 
     @Test fun aSlowDeviceSkipsToTheLatest() {
