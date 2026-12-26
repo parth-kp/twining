@@ -141,15 +141,15 @@ Back up the keystore. Android won't install an update signed with a different ke
 
 `$KEYS` is a private folder with `update-key.txt`, `mac-signing.p12` and `mac-signing-password.txt`. Losing the first means installed Mac apps can no longer update themselves. Losing the certificate means macOS asks for permissions again after an update.
 
-1. Raise the version and build number in `build-dmg.sh` and `app/build.gradle.kts`.
+1. Raise the version and build number in `build-dmg.sh`, `app/build.gradle.kts` and `windows/app/Cargo.toml`.
 2. Build both, with `TWINING_KEYS="$KEYS" mac/scripts/build-dmg.sh` for the Mac.
-3. Sign the update file, then upload all three files to the release.
+3. Sign the update file, then upload all four files to the release.
 
 ```bash
-swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.1.0 dist/Twining.dmg 1.1.0 3 dist/twining.apk 1.1 2 dist/update.json
+swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.1.0 dist/Twining.dmg 1.1.0 3 dist/twining.apk 1.1 2 dist/update.json dist/Twining-Setup.exe 1.1.0
 ```
 
-Once Windows is part of a release, add its installer and version to the end of that command, for example `dist/Twining-Setup.exe 1.1.0`. The installer is built on GitHub: take `installer` from the latest run of the Windows workflow.
+The installer is built on GitHub: take `installer` from the latest run of the Windows workflow.
 
 </details>
 

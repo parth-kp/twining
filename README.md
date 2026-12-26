@@ -4,15 +4,16 @@
 
 <br>
 
-**A shared clipboard for your Mac and Android phone.**
+**A shared clipboard for your computer and Android phone.**
 <br>
 Text, images and files travel straight between them over your own Wi-Fi. Encrypted, with no server and no account.
 
 <br>
 
 ![Mac](https://img.shields.io/badge/macOS-14_or_later-2746E8?style=flat-square&logo=apple&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-10_or_later-2746E8?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-10_or_later-F0522B?style=flat-square&logo=android&logoColor=white)
-![Size](https://img.shields.io/badge/Mac_download-under_2_MB-555A7C?style=flat-square)
+![Size](https://img.shields.io/badge/every_download-under_3_MB-555A7C?style=flat-square)
 
 **[Download](https://github.com/parth-kp/twining/releases/latest)** ·
 [Get started](#-get-started) ·
@@ -35,9 +36,11 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 **1. On your Mac.** Download [**Twining.dmg**](https://github.com/parth-kp/twining/releases/latest/download/Twining.dmg), open it and drag Twining to Applications, then open it. It lives in the menu bar at the top of your screen.
 
+**Or on your PC.** Download [**Twining-Setup.exe**](https://github.com/parth-kp/twining/releases/latest/download/Twining-Setup.exe) and open it. Twining sits by the clock; if you can't see it, click the small arrow there. The Windows app is new, so please [tell us](https://github.com/parth-kp/twining/issues) if something goes wrong.
+
 **2. On your phone.** Download [**twining.apk**](https://github.com/parth-kp/twining/releases/latest/download/twining.apk), open it and allow the install when Android asks.
 
-**3. Pair them.** A 10-second intro plays on both, then your Mac shows a code. Tap **Scan code** on your phone and point it at the screen. You only do this once.
+**3. Pair them.** A 10-second intro plays on both, then your computer shows a code. Tap **Scan code** on your phone and point it at the screen. You only do this once.
 
 ### If macOS blocks the app
 
@@ -50,20 +53,24 @@ Twining isn't notarized by Apple, so macOS may stop it the first time. Drag it t
 xattr -dr com.apple.quarantine /Applications/Twining.app && open /Applications/Twining.app
 ```
 
+### If Windows warns you
+
+Windows doesn't know Twining's publisher yet, so it may show a blue warning. Choose **More info**, then **Run anyway**.
+
 ## ✨ What it does
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
-### 💻 Mac to phone: just copy
-Copy text or an image on your Mac and paste it on your phone. Files land in Downloads with a notification.
+### 💻 Computer to phone: just copy
+Copy text or an image on your computer and paste it on your phone. Files land in Downloads with a notification.
 
 </td>
 <td width="50%" valign="top">
 
-### 📱 Phone to Mac: one tap
-For text, tap the **Twining** tile in Quick Settings, or **Send to computer** on selected text, then press Cmd+V on your Mac. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
+### 📱 Phone to computer: one tap
+For text, tap the **Twining** tile in Quick Settings, or **Send to computer** on selected text, then paste on your computer. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
 
 </td>
 </tr>
@@ -130,7 +137,7 @@ Make sure both are on the same Wi-Fi. Some office, hotel and guest networks keep
 To Downloads, on both devices. You can pick another folder in Settings.
 
 **How do updates work?**
-Twining updates itself when you aren't using it. Your phone asks once for permission to install, and phones older than Android 12 ask every time. If you have version 1.0, install this one by hand first.
+On a Mac and a phone, Twining updates itself when you aren't using it. On Windows, click **Update** in Settings when a new version is ready. Your phone asks once for permission to install, and phones older than Android 12 ask every time. If you have version 1.0, install this one by hand first.
 
 **How do I unpair?**
 Open Settings in the app and choose Unpair. If the other device is off or away, unpair on that one too.
@@ -145,4 +152,4 @@ Not for sharing. That only needs Wi-Fi. Your phone goes online the first time yo
 Not yet. Compress it to a zip first.
 
 **Can I pair more than one phone?**
-Not yet. It's one Mac with one phone.
+Not yet. It's one computer with one phone.
