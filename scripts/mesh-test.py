@@ -12,7 +12,7 @@ class Peer:
         self.start(0)
 
     def start(self, port):
-        self.p = subprocess.Popen([self.exe, f"{self.dir}/state", f"{self.dir}/down", str(port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, TWINING_NAME=self.name))
+        self.p = subprocess.Popen([self.exe, f"{self.dir}/state", f"{self.dir}/down", str(port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", env=dict(os.environ, TWINING_NAME=self.name))
         self.lines, self.log, self.devices = queue.Queue(), [], ""
         threading.Thread(target=self.read, args=(self.p,), daemon=True).start()
         self.port = int(self.want(r"PORT (\d+)")[1])
