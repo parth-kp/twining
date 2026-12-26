@@ -22,7 +22,7 @@ jobs:
       - name: Unit tests
         working-directory: windows
         run: |
-          cargo test -p twining-core
+          cargo test -p twining-core -- --show-output
           if ($LASTEXITCODE) { exit 1 }
           cargo build -p twining-core
       - name: Several computers at once

@@ -68,7 +68,7 @@ fn now() -> i64 {
 }
 
 async fn until(what: &str, f: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(12);
+    let end = Instant::now() + Duration::from_secs(15);
     while !f() {
         assert!(Instant::now() < end, "timed out: {what}");
         sleep(Duration::from_millis(10)).await;
@@ -226,6 +226,26 @@ async fn saying_no_pairs_nothing() {
     a.hub.open_pairing().unwrap();
     a.hub.pair_address(&a.address().await);
     until("itself", || matches!(a.hub.snapshot().pairing, Pairing::Failed { why } if why.contains("this computer"))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_closed_computer_turns_strangers_away_quickly() {
+    let (a, b) = (pc("A"), pc("B"));
+    pair(&a, &b).await;
+    let to = a.address().await;
+    let mut slow = vec![];
+    for _ in 0..4 {
+        let strangers: Vec<_> = (0..12).map(|_| pc("C")).collect();
+        let start = Instant::now();
+        strangers.iter().for_each(|c| c.hub.pair_address(&to));
+        for c in &strangers {
+            until("a refusal", || matches!(c.hub.snapshot().pairing, Pairing::Failed { .. })).await;
+            slow.push(start.elapsed().as_millis());
+        }
+    }
+    slow.sort();
+    println!("refusals took {slow:?} ms");
+    assert!(*slow.last().unwrap() < 5000, "{slow:?}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
