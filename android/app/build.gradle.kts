@@ -34,10 +34,13 @@ android {
     }
 
     buildTypes {
+        debug { buildConfigField("boolean", "ADB_PAIRING", "true") }
         release {
+            // -PadbPairing lets the live test pair a shrunk build. Never ship an APK built with it.
+            buildConfigField("boolean", "ADB_PAIRING", project.hasProperty("adbPairing").toString())
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }

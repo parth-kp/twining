@@ -12,7 +12,7 @@ final class Model: ObservableObject {
     @Published private(set) var large: [URL] = []
     var onChange: () -> Void = {}
 
-    /// TWINING_DIR and TWINING_BOARD let tests run beside a real install without touching its data or clipboard.
+    /// TWINING_DIR, TWINING_BOARD and TWINING_NAME let tests run beside a real install without touching its data or clipboard.
     private let board: NSPasteboard
     private var handled: Int
     private var unsentSince: Date?
@@ -28,7 +28,7 @@ final class Model: ObservableObject {
         hub = try Hub(
             dir: env ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Twining"),
             downloads: (env ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]).appendingPathComponent("Twining"),
-            name: Host.current().localizedName ?? "Mac"
+            name: vars["TWINING_NAME"] ?? Host.current().localizedName ?? "Mac"
         )
         hub.onChange = { [weak self] in self?.changed() }
         hub.onClip = { [weak self] in self?.received($0) }

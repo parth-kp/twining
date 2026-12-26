@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         if model.hub.link == .unpaired { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open() } }
     }
 
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        open()
+        return false
+    }
+
     @objc private func toggle() {
         if NSApp.currentEvent?.type == .rightMouseDown { return menu() }
         popover.isShown ? popover.performClose(nil) : open()

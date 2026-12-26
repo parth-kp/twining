@@ -76,6 +76,7 @@ enum StrandIcon {
 
 enum Theme {
     static let mac = dynamic(0x2746E8, 0x8EA2FF), phone = dynamic(0xF0522B, 0xFF8A68)
+    static let button = Color(red: 0.15, green: 0.27, blue: 0.91)
     private static func dynamic(_ light: Int, _ dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { a in
             let v = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light

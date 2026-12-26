@@ -58,10 +58,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        link.watched = true
         if (link.paired) {
             LinkService.start(this)
             link.poke()
         }
+    }
+
+    override fun onStop() {
+        link.watched = false
+        super.onStop()
     }
 
     private fun scan() {
@@ -80,9 +86,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Emulators have no camera to point at a Mac, so debug builds also take the code from adb. */
+    /** Emulators have no camera to point at a Mac, so test builds also take the code from adb. */
     private fun debugPair(intent: Intent?) {
-        if (BuildConfig.DEBUG) intent?.getStringExtra("pair")?.let { intent.removeExtra("pair"); pair(it) }
+        if (BuildConfig.ADB_PAIRING) intent?.getStringExtra("pair")?.let { intent.removeExtra("pair"); pair(it) }
     }
 
     private fun addTile() {

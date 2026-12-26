@@ -55,6 +55,9 @@ class Link(private val context: Context) {
     var onState: (State) -> Unit = {}
     var onFile: (name: String, uri: Uri) -> Unit = { _, _ -> }
 
+    /** True while the app's screen is open: retry quickly instead of backing off to save battery. */
+    @Volatile var watched = false
+
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
     private val inbox = Inbox(context)
@@ -140,7 +143,7 @@ class Link(private val context: Context) {
                     update { it.copy(status = Status.SEARCHING, macName = m.name) }
                     discover(true)
                     val wait = WAITS[minOf(fails++, WAITS.lastIndex)]
-                    nudge.tryAcquire(wait, TimeUnit.SECONDS)
+                    nudge.tryAcquire(if (watched) minOf(wait, 3) else wait, TimeUnit.SECONDS)
                     nudge.drainPermits()
                     continue
                 }

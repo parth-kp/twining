@@ -164,6 +164,7 @@ private fun Strands(twined: Boolean, apart: Boolean, moving: Moving?, pulse: Ite
     LaunchedEffect(pulse) {
         if (pulse == null || pulse == seen) return@LaunchedEffect
         seen = pulse
+        bead.snapTo(-1f)
         if (calm || pulse.kind == "file") return@LaunchedEffect
         bead.snapTo(if (pulse.outgoing) 1f else 0f)
         bead.animateTo(if (pulse.outgoing) 0f else 1f, spring(Spring.DampingRatioNoBouncy, 70f))

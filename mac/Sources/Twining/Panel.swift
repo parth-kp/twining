@@ -120,7 +120,7 @@ struct Panel: View {
     private var drop: some View {
         Text("Drop files to send").font(.system(size: 12)).foregroundStyle(over ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background { if over { RoundedRectangle(cornerRadius: 13).fill(Color(red: 0.15, green: 0.27, blue: 0.91)) } }
+            .background { if over { RoundedRectangle(cornerRadius: 13).fill(Theme.button) } }
             .overlay { if !over { RoundedRectangle(cornerRadius: 13).strokeBorder(.tertiary, style: .init(lineWidth: 1.5, dash: [4, 4])) } }
             .contentShape(.rect)
             .scaleEffect(over && !calm ? 1.03 : 1)
@@ -194,9 +194,16 @@ private struct Card<End: View>: View {
     }
 }
 
+private extension View {
+    /// Liquid Glass where the system has it. For controls only: glass cards on a glass panel hurt legibility.
+    @ViewBuilder func glass(_ tint: Color?, fallback: AnyShapeStyle, in shape: some Shape) -> some View {
+        if #available(macOS 26, *) { glassEffect(.regular.tint(tint).interactive(), in: shape) } else { background(fallback, in: shape) }
+    }
+}
+
 private struct Round: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.frame(width: 32, height: 32).background(.quaternary, in: .circle).contentShape(.circle)
+        c.label.frame(width: 32, height: 32).glass(nil, fallback: AnyShapeStyle(.quaternary), in: Circle()).contentShape(.circle)
             .scaleEffect(c.isPressed ? 0.94 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
     }
 }
@@ -204,7 +211,7 @@ private struct Round: ButtonStyle {
 private struct Pill: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         c.label.fontWeight(.semibold).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 30)
-            .background(Color(red: 0.15, green: 0.27, blue: 0.91), in: .capsule)
+            .glass(Theme.button, fallback: AnyShapeStyle(Theme.button), in: Capsule())
             .scaleEffect(c.isPressed ? 0.96 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
     }
 }
