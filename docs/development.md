@@ -1,0 +1,166 @@
+# Development
+
+For anyone building Twining from source. The wire format is in [protocol.md](protocol.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph PHONE["Android: Kotlin"]
+        direction TB
+        E["Tile, share, selection"] --> L["Link"]
+        S["Foreground service"] --> L
+    end
+    subgraph MAC["Mac: Swift"]
+        direction TB
+        P["Menu bar panel"] --> H["Hub"]
+        C["Clipboard watcher"] --> H
+    end
+    PHONE == "clipboard, always open" ==> MAC
+    PHONE -- "files, only when needed" --> MAC
+```
+
+The Mac listens and the phone connects. Files get a connection of their own, so a large video never holds up a line of text.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant M as Mac
+    participant P as Phone
+    Note over M,P: Pairing, once
+    M->>M: Show code with address, fingerprint and one-time secret
+    P->>M: TLS 1.3, check the Mac's fingerprint, send the secret
+    M->>P: Welcome, and remember this phone's certificate
+    Note over M,P: Every day
+    M->>P: Copied text or image
+    P-->>M: Received
+    M->>P: Files are waiting
+    P->>M: Open a file connection
+    M->>P: Offer the file
+    P-->>M: Accept, starting at byte N
+    M->>P: Data, then SHA-256
+    P-->>M: Matches
+```
+
+<details>
+<summary><b>What happens when the connection drops</b></summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unpaired
+    Unpaired --> Connected: scan the code
+    Connected --> Searching: Wi-Fi lost, Mac asleep
+    Searching --> Connected: found again
+    Connected --> Paused: pause
+    Paused --> Connected: resume
+    Connected --> Unpaired: unpair
+    Searching --> Unpaired: unpair
+```
+
+The phone retries after 1, 2, 5, 10, 30, 60 and then every 300 seconds. It tries at once when the network changes, the screen turns on, or the Mac appears on the network, and at least every 3 seconds while the app is open. Something copied on the Mac in the last 10 minutes is sent on reconnecting.
+
+</details>
+
+## Security
+
+| Risk | What stops it |
+|---|---|
+| Someone on the same Wi-Fi reads the traffic | TLS 1.3 only, with keys that never leave each device |
+| A stranger connects to your Mac | Unknown certificates are refused during the handshake unless a pairing code is on screen |
+| Someone reuses an old pairing code | It works once, expires after 2 minutes, and stops working when the panel closes |
+| Another machine pretends to be your Mac | The phone checks the certificate fingerprint it got from the code |
+| A file is named `../../something` | Names are cleaned, and existing files are never overwritten |
+
+**Good to know**
+- The phone's key is in the Android keystore. The Mac's is in a file only your user account can read, because the keychain would ask for your password after every update of an app without a developer certificate.
+- Twining can only skip secrets that apps mark as secret. Most password managers do. Use Pause for anything else.
+
+## Measured
+
+| | Result | Target |
+|---|---:|---:|
+| Mac app, installed | 1.4 MB | 10 MB |
+| Android APK | 2.0 MB | 8 MB |
+| Mac CPU while connected and idle | 0.05% | 0.5% |
+| Mac memory | 25 MB | |
+| Copy on the Mac until the phone confirms | 206 to 251 ms | 300 ms |
+
+<sub>Release builds on an Apple silicon Mac with an Android 16 emulator on the same machine. Real Wi-Fi will differ.</sub>
+
+## Tech stack
+
+<table>
+<tr><td width="120"><b>Mac</b></td><td>
+<img src="https://img.shields.io/badge/Swift-6.2-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift 6.2">
+<img src="https://img.shields.io/badge/SwiftUI-panel-2746E8?style=for-the-badge&logo=swift&logoColor=white" alt="SwiftUI">
+<img src="https://img.shields.io/badge/Network.framework-TLS_1.3-111111?style=for-the-badge&logo=apple&logoColor=white" alt="Network.framework">
+</td></tr>
+<tr><td><b>Android</b></td><td>
+<img src="https://img.shields.io/badge/Kotlin-2.5-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin 2.5">
+<img src="https://img.shields.io/badge/Compose-screen-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+<img src="https://img.shields.io/badge/Android-10_to_16-34A853?style=for-the-badge&logo=android&logoColor=white" alt="Android 10 to 16">
+</td></tr>
+<tr><td><b>Build</b></td><td>
+<img src="https://img.shields.io/badge/SwiftPM-Mac-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift Package Manager">
+<img src="https://img.shields.io/badge/Gradle-9.9-02303A?style=for-the-badge&logo=gradle&logoColor=white" alt="Gradle 9.9">
+</td></tr>
+</table>
+
+The Mac app has no third-party dependencies.
+
+## Build and test
+
+Needs Xcode 26, JDK 17, and the Android SDK with platform 37.1.
+
+```bash
+mac/scripts/build-dmg.sh                          # dist/Twining.dmg
+(cd android && ./gradlew :app:assembleRelease)    # android/app/build/outputs/apk/release
+```
+
+<details>
+<summary><b>Signing the APK</b></summary>
+
+Create `android/keystore.properties`, which git ignores:
+
+```properties
+storeFile=/path/to/release.jks
+storePassword=...
+keyAlias=twining
+```
+
+Back up the keystore. Android won't install an update signed with a different key.
+
+</details>
+
+```bash
+cd mac && swift build && swift test
+cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/TwiningPeer
+```
+
+| Tests | | What they cover |
+|---|---:|---|
+| Mac unit | 8 | Frames and limits, pairing rules, file names, key storage |
+| Android unit | 3 | Pairing codes, file names |
+| Interop | 8 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause |
+| Live | 1 | The real Mac app and a real APK: scan, copy, files, pause, disconnect and catch up |
+
+The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).
+
+## Project structure
+
+```
+twining/
+├── mac/
+│   ├── Sources/TwiningCore/     protocol, pairing, transfers
+│   ├── Sources/Twining/         menu bar app
+│   ├── Sources/TwiningPeer/     headless Mac side for interop tests
+│   └── scripts/                 DMG and icon
+├── android/
+│   ├── core/                    the same protocol in plain Kotlin
+│   └── app/                     service, tile, share target, screen
+└── docs/                        protocol, design, plan
+```
+
+## Not tested yet
+
+Everything so far ran on an Android 16 emulator. A physical phone, real Wi-Fi speed, camera scanning and overnight battery use are still to be checked.
