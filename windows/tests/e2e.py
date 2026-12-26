@@ -1,0 +1,159 @@
+"""Drives the installed app on a real Windows desktop: reads the code off the screen, pairs, and copies both ways.
+Usage: e2e.py <twining.exe> <output folder>. Uses the real clipboard, so only run it on a throwaway machine."""
+import datetime, hashlib, json, os, re, socket, ssl, struct, subprocess, sys, tempfile, time, uuid
+from urllib.parse import unquote
+
+import cv2
+import numpy
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from PIL import ImageGrab
+
+exe, out = sys.argv[1], sys.argv[2]
+os.makedirs(out, exist_ok=True)
+state = tempfile.mkdtemp()
+env = dict(os.environ, TWINING_DIR=state, TWINING_NAME="Test PC")
+
+
+def shot(name):
+    img = ImageGrab.grab()
+    img.save(f"{out}/{name}.png")
+    return cv2.cvtColor(numpy.array(img), cv2.COLOR_RGB2BGR)
+
+
+def scan(name, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        img = shot(name)
+        for k in (1, 2, 3):
+            text, *_ = cv2.QRCodeDetector().detectAndDecode(cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST))
+            if text.startswith("twining://pair?"):
+                return dict(re.findall(r"[?&](\w)=([^&]*)", text))
+        time.sleep(0.5)
+    sys.exit(f"no code on screen: {name}")
+
+
+def powershell(cmd):
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + cmd], capture_output=True)
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+def until(what, f, seconds=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        if f():
+            return print("ok  ", what)
+        time.sleep(0.2)
+    shot("failed")
+    sys.exit(f"FAIL {what}")
+
+
+key = ec.generate_private_key(ec.SECP256R1())
+who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "phone")])
+now = datetime.datetime(2025, 1, 1)
+cert = x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(key.public_key()).serial_number(1).not_valid_before(now).not_valid_after(now.replace(year=2045)).sign(key, hashes.SHA256())
+pem = os.path.join(state, "phone.pem")
+with open(pem, "wb") as f:
+    f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()) + cert.public_bytes(serialization.Encoding.PEM))
+
+
+class Phone:
+    def __init__(self, link, **hello):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        ctx.load_cert_chain(pem)
+        self.s = ctx.wrap_socket(socket.create_connection(("127.0.0.1", int(link["p"])), 5))
+        assert hashlib.sha256(self.s.getpeercert(True)).hexdigest() == link["f"], "fingerprint"
+        self.send({"t": "hello", "v": 1, "name": "Pixel 8", **hello})
+        welcome = self.next()[0]
+        assert welcome == {"t": "welcome", "name": "Test PC"}, welcome
+
+    def send(self, h, body=b""):
+        j = json.dumps({**h, **({"size": len(body)} if body else {})}).encode()
+        self.s.sendall(struct.pack(">I", len(j)) + j + body)
+
+    def read(self, n):
+        b = b""
+        while len(b) < n:
+            d = self.s.recv(n - len(b))
+            if not d:
+                raise EOFError
+            b += d
+        return b
+
+    def next(self, want=None):
+        self.s.settimeout(10)
+        while True:
+            h = json.loads(self.read(struct.unpack(">I", self.read(4))[0]))
+            body = self.read(h.get("size", 0))
+            if want in (None, h["t"]):
+                return h, body
+
+
+app = subprocess.Popen([exe], env=env)
+time.sleep(6)
+shot("1-film")
+link = scan("2-code", 25)
+print("ok   the code on screen scans:", unquote(link["n"]), link["h"])
+phone = Phone(link, ch="clip", secret=link["s"])
+time.sleep(1)
+shot("3-joined")
+time.sleep(4)
+
+powershell("Set-Clipboard -Value 'copied on the pc'")
+t = time.time()
+h, body = phone.next("clip")
+phone.send({"t": "ack", "id": h["id"]})
+assert (h["kind"], body) == ("text", b"copied on the pc"), (h, body)
+print(f"ok   PC to phone in {time.time() - t:.2f} s")
+time.sleep(0.7)
+shot("4-try-it")
+
+phone.send({"t": "clip", "id": str(uuid.uuid4()), "kind": "text", "mime": "text/plain", "name": "Text"}, "from the phone é".encode())
+phone.next("ack")
+until("phone to PC lands on the clipboard", lambda: powershell("Get-Clipboard") == "from the phone é")
+
+data = os.urandom(3_000_000)
+up = Phone(link, ch="file", dir="up")
+fid = str(uuid.uuid4())
+up.send({"t": "offer", "id": fid, "name": "Boarding pass.pdf", "total": len(data)})
+assert up.next("accept")[0]["offset"] == 0
+for i in range(0, len(data), 1 << 18):
+    up.send({"t": "chunk", "id": fid}, data[i:i + (1 << 18)])
+up.send({"t": "end", "id": fid, "sha256": hashlib.sha256(data).hexdigest()})
+assert up.next("done")[0]["ok"]
+up.send({"t": "bye"})
+saved = os.path.join(state, "Twining", "Boarding pass.pdf")
+assert open(saved, "rb").read() == data
+until("a file from the phone can be pasted", lambda: powershell("(Get-Clipboard -Format FileDropList).FullName").lower().endswith("boarding pass.pdf"))
+phone.s.settimeout(1.5)
+try:
+    h = phone.next()[0]
+    sys.exit(f"FAIL echoed {h}")
+except (TimeoutError, socket.timeout):
+    print("ok   nothing is echoed back")
+
+app.kill()
+app.wait()
+open(os.path.join(state, "welcomed"), "w").close()
+app = subprocess.Popen([exe], env=env)
+time.sleep(5)
+shot("5-panel-searching")
+app.kill()
+app.wait()
+os.remove(os.path.join(state, "peer.json"))
+app = subprocess.Popen([exe], env=env)
+link = scan("6-panel-code", 15)
+print("ok   the panel's code scans")
+rss = powershell("(Get-Process twining).WorkingSet64 / 1MB")
+time.sleep(1)
+app.kill()
+app.wait()
+app = subprocess.Popen([exe, "--hidden"], env=env)
+time.sleep(5)
+print("ok   memory, panel open:", rss, "MB; in the background:", powershell("(Get-Process twining).WorkingSet64 / 1MB"), "MB")
+assert not powershell("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -match 'twining' } | Select-Object -Expand ProcessId"), "web engine still running in the background"
+print("ok   no web engine in the background")
+app.kill()

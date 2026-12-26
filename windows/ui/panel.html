@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Twining</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#10143a,#f1f3ff);--soft:light-dark(#4c5174,#b4badd);--pc:light-dark(#2746e8,#8ea2ff);--phone:light-dark(#f0522b,#ff8a68);
+--glass:light-dark(#f7f8ffc4,#171b3dc4);--card:light-dark(#ffffffc2,#2a2f58b8);--line:light-dark(#10143a1a,#ffffff1f);--btn:#2746e8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none;cursor:default}
+body{color:var(--ink);font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main{background:var(--glass);padding:14px 16px 12px}
+header,footer,.ends{display:flex;justify-content:space-between;align-items:center}
+header{height:34px}h1{font-size:16px;font-weight:600;margin:0}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;transition:transform .1s ease-out,background .15s}
+button:active{transform:scale(.96)}:focus-visible{outline:2px solid var(--pc);outline-offset:2px}
+.round{width:32px;height:32px;border-radius:50%;background:var(--line);display:grid;place-items:center;flex:none}.round:hover{background:light-dark(#10143a2b,#ffffff33)}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.round svg{width:16px;height:16px}
+#strands{width:100%;height:56px;overflow:visible}#strands path{stroke-width:4}
+.ends{font-size:12px;font-weight:600;gap:20px}.ends span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#status{text-align:center;font-weight:600;margin:4px 0 0}
+.hint{text-align:center;font-size:12px;color:var(--soft);margin:3px 0 0;text-wrap:balance}
+#list{display:grid;gap:10px;margin-top:12px}
+.card{display:flex;gap:11px;align-items:center;background:var(--card);border-radius:10px;padding:10px}
+.pic{flex:none;width:40px;height:40px;border-radius:8px;background:var(--line);color:var(--pc);display:grid;place-items:center}.pic svg{width:21px;height:21px}
+.card>div{flex:1}.t,.d{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.d{font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.ok{color:var(--pc);width:18px;flex:none;stroke-width:2.4}
+.bar{height:5px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px;background:var(--phone)}
+.pill{background:var(--btn);color:#fff;font-weight:600;padding:0 14px;height:30px;border-radius:15px;flex:none}
+#drop{border:1.5px dashed color-mix(in srgb,var(--soft) 60%,transparent);border-radius:10px;height:48px;display:grid;place-items:center;font-size:12px;color:var(--soft);transition:transform .2s,background .15s}
+.over #drop{background:var(--btn);border-color:transparent;color:#fff;transform:scale(1.03)}
+#qr{background:#fff;border-radius:12px;padding:12px;width:220px;height:220px;margin:8px auto;shape-rendering:crispEdges}#qr svg{width:100%;height:100%;stroke:none;fill:#000}
+footer{margin-top:14px;font-size:12px}footer button{min-height:28px;padding:0 6px;margin:0 -6px;border-radius:6px}footer button:hover{background:var(--line)}
+#login{display:flex;gap:8px;align-items:center}#login i{width:32px;height:18px;border-radius:9px;border:1px solid var(--soft);padding:3px;transition:background .2s}#login i::after{content:"";display:block;width:10px;height:10px;border-radius:50%;background:var(--soft);transition:transform .2s}
+#login[aria-checked=true] i{background:var(--btn);border-color:var(--btn)}#login[aria-checked=true] i::after{background:#fff;transform:translateX(14px)}
+.sure{color:var(--phone)}[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-contrast:more){main{background:light-dark(#fff,#0c1030)}}
+</style></head><body><main id="m">
+<header><h1>Twining</h1><button class="round" id="pause"><svg viewBox="0 0 16 16"><path id="pp"/></svg></button></header>
+<section id="unpaired" hidden><div id="qr" role="img" aria-label="Pairing code"></div>
+<p id="status" style="margin-top:10px">Scan with Twining on your phone</p><p class="hint" id="uhint"></p></section>
+<section id="paired" hidden><svg id="strands" viewBox="0 0 288 56" aria-hidden="true"><g id="g"></g><circle id="bead" r="9.5" cy="28" fill="var(--phone)" stroke="light-dark(#fff,#171b3d)" stroke-width="3" hidden/></svg>
+<div class="ends"><span>PC</span><span id="peer"></span></div><p id="state" role="status" style="text-align:center;font-weight:600;margin:4px 0 0"></p><p class="hint" id="hint"></p>
+<div id="list"><div class="card" id="item"><span class="pic"><svg viewBox="0 0 24 24"><path id="ic"/></svg></span><div><div class="t" id="t"></div><div class="d" id="d"></div><div class="bar" id="bar"><i id="fill"></i></div></div>
+<svg class="ok" id="ok" viewBox="0 0 18 18"><path d="M3 9.5l4 4 8-9"/></svg><button class="round" id="cancel" aria-label="Cancel transfer"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+<div class="card" id="large"><span class="pic"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg></span><div><div class="t" id="lt"></div><div class="d">Large, so not sent yet</div></div><button class="pill" id="send">Send</button></div>
+<div id="drop">Drop files to send</div></div></section>
+<footer><button id="login" role="switch"><i></i>Start with Windows</button><button id="end"></button></footer>
+</main><script src="panel.js"></script></body></html>
