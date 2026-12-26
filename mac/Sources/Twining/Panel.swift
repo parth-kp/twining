@@ -1,0 +1,210 @@
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+import TwiningCore
+
+struct Panel: View {
+    @ObservedObject var model: Model
+    @State private var over = false
+    @State private var bead: Double?
+    @State private var sure = false
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    private var hub: Hub { model.hub }
+    private var on: Bool { hub.link == .connected }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if hub.link == .unpaired { pairing } else { paired }
+        }
+        .padding(14)
+        .frame(width: 300)
+        .onChange(of: hub.last) { _, item in if let item { travel(item) } }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("Twining").font(.system(size: 15, weight: .semibold))
+            Spacer()
+            if on {
+                Button { hub.setPaused(!hub.paused) } label: { Image(systemName: hub.paused ? "play.fill" : "pause.fill").font(.system(size: 12)) }
+                    .buttonStyle(Round())
+                    .accessibilityLabel(hub.paused ? "Resume sharing" : "Pause sharing")
+            }
+        }
+        .frame(height: 34)
+    }
+
+    // MARK: Pairing
+
+    @ViewBuilder private var pairing: some View {
+        if let code = model.pairCode, let img = Self.qr(code) {
+            Image(nsImage: img).interpolation(.none).resizable().frame(width: 196, height: 196)
+                .padding(12).background(.white, in: .rect(cornerRadius: 14)).padding(.vertical, 8)
+                .accessibilityLabel("Pairing code")
+            Text("Scan with Twining on your phone").fontWeight(.semibold)
+            Text(hub.notice ?? "This code works once. Both devices need to be on the same Wi-Fi.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 3)
+        } else {
+            Text(hub.notice ?? "Getting ready…").foregroundStyle(.secondary).padding(.vertical, 40)
+        }
+        footer(paired: false)
+    }
+
+    private static func qr(_ s: String) -> NSImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(s.utf8)
+        f.correctionLevel = "L"
+        guard let out = f.outputImage, let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return NSImage(cgImage: cg, size: out.extent.size)
+    }
+
+    // MARK: Paired
+
+    @ViewBuilder private var paired: some View {
+        Strands(twined: on && !hub.paused, apart: !on, bead: hub.moving.map { m in
+            let p = Double(m.done) / Double(max(m.total, 1))
+            return m.outgoing ? p : 1 - p
+        } ?? bead)
+        HStack {
+            Text("Mac")
+            Spacer()
+            Text(hub.peer?.name ?? "Phone").lineLimit(1)
+        }
+        .font(.system(size: 12, weight: .medium))
+        Text(!on ? "Can't find your phone" : hub.paused ? "Paused" : "Connected").fontWeight(.semibold).padding(.top, 4)
+        if let hint {
+            Text(hint).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        VStack(spacing: 10) {
+            if let m = hub.moving { moving(m) } else if let i = hub.last { last(i) }
+            if !model.large.isEmpty, on, !hub.paused { large }
+            if on, !hub.paused { drop }
+        }
+        .padding(.top, 12)
+        footer(paired: true)
+    }
+
+    private var hint: String? {
+        if let n = hub.notice { return n }
+        if !on { return "Check both are on the same Wi-Fi. Twining reconnects by itself." }
+        return hub.paused ? "Nothing is being shared." : nil
+    }
+
+    private func last(_ i: Hub.Item) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { t in
+            let ago = t.date.timeIntervalSince(i.date) < 60 ? "just now" : i.date.formatted(.relative(presentation: .named))
+            let size = i.kind == .text ? "" : i.size.formatted(.byteCount(style: .file)) + " · "
+            Card(symbol: i.kind.symbol, title: i.name, detail: "\(size)\(i.outgoing ? "Sent" : "Received") \(ago)") {
+                Image(systemName: "checkmark").foregroundStyle(Theme.mac).fontWeight(.semibold).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func moving(_ m: Hub.Moving) -> some View {
+        let rate = m.rate > 0 ? ", \(Int64(m.rate).formatted(.byteCount(style: .file)))/s" : ""
+        return Card(symbol: "doc", title: m.name, detail: "\(m.done.formatted(.byteCount(style: .file))) of \(m.total.formatted(.byteCount(style: .file)))\(rate)", progress: Double(m.done) / Double(max(m.total, 1))) {
+            Button { hub.cancelTransfer() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                .buttonStyle(Round()).accessibilityLabel("Cancel transfer")
+        }
+    }
+
+    private var large: some View {
+        let n = model.large.count
+        return Card(symbol: "doc", title: n == 1 ? model.large[0].lastPathComponent : "\(n) files", detail: "Large, so not sent yet") {
+            Button("Send") { model.sendLarge() }.buttonStyle(Pill())
+        }
+    }
+
+    private var drop: some View {
+        Text("Drop files to send").font(.system(size: 12)).foregroundStyle(over ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background { if over { RoundedRectangle(cornerRadius: 13).fill(Color(red: 0.15, green: 0.27, blue: 0.91)) } }
+            .overlay { if !over { RoundedRectangle(cornerRadius: 13).strokeBorder(.tertiary, style: .init(lineWidth: 1.5, dash: [4, 4])) } }
+            .contentShape(.rect)
+            .scaleEffect(over && !calm ? 1.03 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: over)
+            .dropDestination(for: URL.self) { urls, _ in model.drop(urls) } isTargeted: { over = $0 }
+    }
+
+    private func footer(paired: Bool) -> some View {
+        HStack {
+            Toggle("Open at login", isOn: Binding(get: { model.opensAtLogin }, set: { model.opensAtLogin = $0 }))
+                .toggleStyle(.switch).controlSize(.mini).tint(Theme.mac)
+            Spacer()
+            if paired {
+                Button(sure ? "Click again to unpair" : "Unpair") {
+                    if sure { sure = false; hub.unpair() } else {
+                        sure = true
+                        Task { try? await Task.sleep(for: .seconds(3)); sure = false }
+                    }
+                }
+                .foregroundStyle(sure ? AnyShapeStyle(Theme.phone) : AnyShapeStyle(.primary))
+            } else {
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+        }
+        .buttonStyle(.plain).font(.system(size: 12)).padding(.top, 14)
+    }
+
+    private func travel(_ i: Hub.Item) {
+        guard !calm, i.kind != .file else { return }
+        bead = i.outgoing ? 0 : 1
+        withAnimation(.spring(response: 0.75, dampingFraction: 1)) { bead = i.outgoing ? 1 : 0 } completion: { bead = nil }
+    }
+}
+
+private extension Hub.Item.Kind {
+    var symbol: String { switch self { case .text: "textformat"; case .image: "photo"; case .file: "doc" } }
+}
+
+private struct Card<End: View>: View {
+    var symbol: String, title: String, detail: String, progress: Double?
+    @ViewBuilder var end: End
+
+    init(symbol: String, title: String, detail: String, progress: Double? = nil, @ViewBuilder end: () -> End) {
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+        self.progress = progress
+        self.end = end()
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(Theme.mac)
+                .frame(width: 40, height: 40).background(.quaternary, in: .rect(cornerRadius: 9)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                if let progress {
+                    GeometryReader { g in
+                        Capsule().fill(.quaternary)
+                        Capsule().fill(Theme.phone).frame(width: g.size.width * progress)
+                    }
+                    .frame(height: 5).padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            end
+        }
+        .padding(10)
+        .background(.background.opacity(0.65), in: .rect(cornerRadius: 13))
+    }
+}
+
+private struct Round: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.frame(width: 32, height: 32).background(.quaternary, in: .circle).contentShape(.circle)
+            .scaleEffect(c.isPressed ? 0.94 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
+    }
+}
+
+private struct Pill: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.fontWeight(.semibold).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 30)
+            .background(Color(red: 0.15, green: 0.27, blue: 0.91), in: .capsule)
+            .scaleEffect(c.isPressed ? 0.96 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
+    }
+}
