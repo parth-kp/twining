@@ -161,10 +161,10 @@ cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/Twi
 
 | Tests | | What they cover |
 |---|---:|---|
-| Mac unit | 9 | Frames and limits, pairing rules, file names, key storage, update signatures |
-| Android unit | 3 | Pairing codes, file names |
-| Interop | 10 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause, clearing leftovers |
-| Onboarding | 2 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
+| Mac unit | 12 | Frames and limits, pairing rules, file names, key storage, update signatures |
+| Android and interop | 31 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause, clearing leftovers |
+| Onboarding | 3 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
+| Several computers | 32 | `scripts/mesh-test.py` with a Mac and a Windows peer: pairing by number and from the nearby list, chains, triangles, large copies crossing, files, a frozen device |
 | Live | 1 | The real Mac app and a real APK: scan, copy, picking a photo on the phone, files, pause, disconnect and catch up |
 
 The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).

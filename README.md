@@ -13,7 +13,7 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 ![Mac](https://img.shields.io/badge/macOS-14_or_later-2746E8?style=flat-square&logo=apple&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10_or_later-2746E8?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-10_or_later-F0522B?style=flat-square&logo=android&logoColor=white)
-![Size](https://img.shields.io/badge/every_download-under_3_MB-555A7C?style=flat-square)
+![Size](https://img.shields.io/badge/every_download-under_4_MB-555A7C?style=flat-square)
 
 **[Download](https://github.com/parth-kp/twining/releases/latest)** ·
 [Get started](#-get-started) ·
