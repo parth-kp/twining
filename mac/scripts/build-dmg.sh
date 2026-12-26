@@ -37,5 +37,8 @@ PLIST
 codesign --force --sign - --identifier app.twining.mac "$app"
 codesign --verify --strict "$app"
 ln -s /Applications "$work/dmg/Applications"
+cp "dmg/If macOS blocks Twining.txt" "$work/dmg/"
+cp dmg/DS_Store "$work/dmg/.DS_Store"
+cp dmg/background.tiff "$work/dmg/.background.tiff"
 hdiutil create -quiet -volname Twining -srcfolder "$work/dmg" -format ULFO -ov ../dist/Twining.dmg
 du -sh "$app" ../dist/Twining.dmg
