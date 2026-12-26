@@ -1,6 +1,6 @@
 """Runs several headless computers against each other.
 Usage: mesh-test.py <peer> [<peer> ...], where a peer is a path to a TwiningPeer or twining-peer. They take turns, so give both for every mix."""
-import hashlib, itertools, os, queue, re, signal, subprocess, sys, tempfile, threading, time
+import hashlib, itertools, os, queue, re, shutil, signal, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 KINDS = sys.argv[1:]
@@ -62,6 +62,8 @@ class Peer:
     def stop(self):
         self.p.send_signal(signal.SIGCONT) if os.name != "nt" else None
         self.p.kill()
+        self.p.wait()
+        shutil.rmtree(self.dir, ignore_errors=True)
 
 
 def pair(dialer, listener):
