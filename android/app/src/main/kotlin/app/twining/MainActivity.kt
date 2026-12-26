@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
+    private var show by mutableStateOf<Show?>(null)
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val scanner by lazy {
         GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
@@ -35,8 +37,19 @@ class MainActivity : ComponentActivity() {
             // Fetches the scanner early so the first scan opens at once.
             ModuleInstall.getClient(this).installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
         }
+        val seen = getSharedPreferences("app", MODE_PRIVATE)
+        if (!link.paired && !seen.getBoolean("welcomed", false)) {
+            enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+            show = Show(this)
+        }
         setContent {
-            Screen(
+            show?.let {
+                Welcome(it, link.state, busy, ::scan, watched = { seen.edit().putBoolean("welcomed", true).apply() }) {
+                    it.sound.release()
+                    show = null
+                    enableEdgeToEdge()
+                }
+            } ?: Screen(
                 link.state, busy,
                 Actions(
                     scan = ::scan,
@@ -59,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         link.watched = true
+        show?.sound?.resume()
         if (link.paired) {
             LinkService.start(this)
             link.poke()
@@ -67,7 +81,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         link.watched = false
+        show?.sound?.pause()
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        show?.sound?.release()
+        super.onDestroy()
     }
 
     private fun scan() {

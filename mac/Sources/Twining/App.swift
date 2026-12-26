@@ -17,9 +17,11 @@ enum Main {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, NSDraggingDestination {
-    private var model: Model!
+    private(set) var model: Model!
     private var item: NSStatusItem!
-    private let popover = NSPopover()
+    let popover = NSPopover()
+    private(set) var welcome: NSWindow?
+    private var show: Show?
 
     func applicationDidFinishLaunching(_: Notification) {
         do { model = try Model() } catch {
@@ -43,7 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             MainActor.assumeIsolated { self?.model.hub.start() }
         }
         model.start()
-        if model.hub.link == .unpaired { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.open() } }
+        if model.hub.link == .unpaired {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.model.welcomed ? self.open() : self.openWelcome() }
+        }
     }
 
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
@@ -58,13 +62,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
 
     private func menu() {
         let m = NSMenu()
+        if model.hub.link == .unpaired { m.addItem(withTitle: "Watch Intro", action: #selector(openWelcome), keyEquivalent: "").target = self }
         m.addItem(withTitle: "Quit Twining", action: #selector(NSApplication.terminate), keyEquivalent: "q")
         item.menu = m
         item.button?.performClick(nil)
         item.menu = nil
     }
 
+    @objc private func openWelcome() {
+        popover.performClose(nil)
+        guard welcome == nil else { return front() }
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        w.title = "Welcome to Twining"
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.isMovableByWindowBackground = true
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        let s = Show(model: model)
+        show = s
+        let host = NSHostingView(rootView: Welcome(model: model, show: s) { [weak self] in self?.finishWelcome() })
+        host.safeAreaRegions = []
+        w.contentView = host
+        w.center()
+        welcome = w
+        front()
+    }
+
+    private func front() {
+        NSApp.activate(ignoringOtherApps: true)
+        welcome?.makeKeyAndOrderFront(nil)
+    }
+
+    func finishWelcome() {
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.3
+            welcome?.animator().alphaValue = 0
+        }, completionHandler: { MainActor.assumeIsolated { self.welcome?.close(); self.open() } })
+    }
+
+    func windowWillClose(_ n: Notification) {
+        guard let w = welcome, n.object as? NSWindow === w else { return }
+        show?.sound.quiet()
+        show = nil
+        welcome = nil
+        w.contentView = nil
+        model.welcomed = true
+        model.panelClosed()
+    }
+
     private func open() {
+        if welcome != nil { return front() }
         guard !popover.isShown, let b = item.button else { return }
         model.panelOpened()
         let host = NSHostingController(rootView: Panel(model: model))

@@ -12,6 +12,7 @@ bin=$(swift build -c release --product Twining --arch arm64 --arch x86_64 --show
 app="$work/dmg/Twining.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" ../dist
 cp "$bin" "$app/Contents/MacOS/Twining"
+cp Resources/*.m4a "$app/Contents/Resources/"
 strip -x "$app/Contents/MacOS/Twining"
 swift scripts/icon.swift "$work/Twining.iconset"
 iconutil -c icns "$work/Twining.iconset" -o "$app/Contents/Resources/Twining.icns"

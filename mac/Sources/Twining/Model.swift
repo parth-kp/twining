@@ -15,6 +15,7 @@ final class Model: ObservableObject {
     /// TWINING_DIR, TWINING_BOARD and TWINING_NAME let tests run beside a real install without touching its data or clipboard.
     private let board: NSPasteboard
     private var handled: Int
+    private let seen: URL
     private var unsentSince: Date?
     private var timer: Timer?
     private var renew: Timer?
@@ -25,8 +26,10 @@ final class Model: ObservableObject {
         board = vars["TWINING_BOARD"].map { NSPasteboard(name: .init($0)) } ?? .general
         handled = board.changeCount
         let fm = FileManager.default
+        let dir = env ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Twining")
+        seen = dir.appendingPathComponent("welcomed")
         hub = try Hub(
-            dir: env ?? fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Twining"),
+            dir: dir,
             downloads: (env ?? fm.urls(for: .downloadsDirectory, in: .userDomainMask)[0]).appendingPathComponent("Twining"),
             name: vars["TWINING_NAME"] ?? Host.current().localizedName ?? "Mac"
         )
@@ -47,7 +50,13 @@ final class Model: ObservableObject {
 
     private var panelOpen = false
 
+    var welcomed: Bool {
+        get { FileManager.default.fileExists(atPath: seen.path) }
+        set { newValue ? try? Data().write(to: seen) : try? FileManager.default.removeItem(at: seen) }
+    }
+
     func panelOpened() {
+        renew?.invalidate()
         panelOpen = true
         refreshCode()
         renew = Timer.scheduledTimer(withTimeInterval: Gate.lifetime - 5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshCode() } }
