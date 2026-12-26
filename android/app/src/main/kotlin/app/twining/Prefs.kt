@@ -18,6 +18,11 @@ class Prefs(private val context: Context) {
         get() = store.getBoolean("autoUpdate", true)
         set(v) = store.edit().putBoolean("autoUpdate", v).apply()
 
+    /** Suggested until the tile is added or the suggestion is closed. */
+    var suggestTile: Boolean
+        get() = store.getBoolean("suggestTile", true)
+        set(v) = store.edit().putBoolean("suggestTile", v).apply()
+
     fun choose(tree: Uri?) {
         val old = folder?.first
         folder = tree?.let {

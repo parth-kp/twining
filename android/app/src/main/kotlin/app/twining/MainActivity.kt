@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { Prefs(this) }
     private val updater get() = (application as App).updater
     private var autoUpdate by mutableStateOf(true)
+    private var suggestTile by mutableStateOf(false)
     private var folder by mutableStateOf<String?>(null)
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) startActivity(SendActivity.files(this, it)) }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) saveTo(it) }
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity() {
         }
         folder = prefs.folder?.second
         autoUpdate = prefs.autoUpdate
+        suggestTile = prefs.suggestTile
         val seen = getSharedPreferences("app", MODE_PRIVATE)
         if (!link.paired && !seen.getBoolean("welcomed", false)) {
             enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
@@ -59,7 +62,7 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge()
                 }
             } ?: Screen(
-                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status),
+                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, suggestTile),
                 Actions(
                     scan = ::scan,
                     pause = { link.setPaused(!link.state.paused) },
@@ -73,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     cancel = link::cancelTransfer,
                     unpair = link::unpair,
                     tile = if (Build.VERSION.SDK_INT >= 33) ::addTile else null,
+                    noTile = ::closeSuggestion,
                 ),
             )
         }
@@ -102,6 +106,12 @@ class MainActivity : ComponentActivity() {
         }
         updater.resume()
         updater.tick()
+    }
+
+    /** The tile can be added from the shade, which covers this screen without stopping it. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) suggestTile = prefs.suggestTile
     }
 
     override fun onStop() {
@@ -144,6 +154,19 @@ class MainActivity : ComponentActivity() {
     private fun addTile() {
         if (Build.VERSION.SDK_INT >= 33) getSystemService(StatusBarManager::class.java).requestAddTileService(
             ComponentName(this, SendTile::class.java), getString(R.string.app_name), Icon.createWithResource(this, R.drawable.ic_twine), mainExecutor,
-        ) {}
+        ) {
+            when (it) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED, StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> closeSuggestion()
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                    closeSuggestion()
+                    Toast.makeText(this, "Twining is already in Quick Settings", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun closeSuggestion() {
+        prefs.suggestTile = false
+        suggestTile = false
     }
 }

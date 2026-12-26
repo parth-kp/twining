@@ -52,10 +52,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?)
+class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: () -> Unit, val unpair: () -> Unit, val tile: (() -> Unit)?, val noTile: () -> Unit)
 
 /** [folder] is null for Downloads. [ready] is a version waiting to be installed. */
-class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?)
+class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val suggestTile: Boolean)
 
 private class Palette(val bg: Color, val card: Color, val ink: Color, val soft: Color, val line: Color, val mac: Color, val phone: Color, val button: Color, val onButton: Color)
 
@@ -119,6 +119,10 @@ private fun ColumnScope.Paired(state: State, set: Choices, act: Actions) {
         if (hint != null) Label(hint, 15, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = c.soft, align = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         if (state.moving != null) MovingCard(state.moving, act.cancel) else if (state.last != null) LastCard(state.last)
+        if (on && set.suggestTile) {
+            Spacer(Modifier.height(10.dp))
+            TileCard(act)
+        }
     }
     val ready = on && !state.paused
     BigButton("Send files", ready, act.files)
@@ -183,6 +187,20 @@ private fun LastCard(item: Item) {
     val ago = if (now - item.at < 60_000) "just now" else DateUtils.getRelativeTimeSpanString(item.at, now, DateUtils.MINUTE_IN_MILLIS).toString().lowercase()
     val size = if (item.kind == "text") "" else Formatter.formatShortFileSize(LocalContext.current, item.size) + " · "
     Card(icon(item.kind), item.name, "$size${if (item.outgoing) "Sent" else "Received"} $ago") { Glyph(OK, Colors.current.mac, 24) }
+}
+
+@Composable
+private fun TileCard(act: Actions) {
+    val c = Colors.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("Send with one tap", 16, FontWeight.Medium, Modifier.weight(1f))
+            RoundButton(CLOSE, "Close suggestion", act.noTile)
+        }
+        val how = if (act.tile != null) "" else " Swipe down twice, tap the pencil and drag Twining up."
+        Label("Add Twining to Quick Settings to send what you copied from any app.$how", 14, color = c.soft, modifier = Modifier.padding(end = 8.dp, bottom = if (act.tile != null) 0.dp else 12.dp))
+        if (act.tile != null) Box(Modifier.press(onClick = act.tile).heightIn(min = 48.dp).padding(end = 16.dp), Alignment.CenterStart) { Label("Add to Quick Settings", 15, FontWeight.SemiBold, color = c.mac) }
+    }
 }
 
 @Composable
