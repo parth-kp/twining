@@ -39,7 +39,7 @@ data class Moving(val id: String, val name: String, val done: Long, val total: L
 
 data class State(
     val status: Status = Status.UNPAIRED,
-    val macName: String = "Mac",
+    val macName: String = "Computer",
     val paused: Boolean = false,
     val last: Item? = null,
     val moving: Moving? = null,
@@ -110,7 +110,7 @@ class Link(private val context: Context) {
                     android.util.Log.i("Twining", "pairing via $h failed: $e")
                 }
             }
-            notice(if (denied) "That code has expired. Reopen Twining on the Mac for a new one." else "Can't reach your Mac. Check both are on the same Wi-Fi, then scan again.")
+            notice(if (denied) "That code has expired. Reopen Twining on your computer for a new one." else "Can't reach your computer. Check both are on the same Wi-Fi, then scan again.")
             main.post { done(false) }
         }
     }
@@ -185,7 +185,7 @@ class Link(private val context: Context) {
                 if (name != m.name || m.hosts.firstOrNull() != h || m.port != p) store(m.copy(name = name, hosts = (listOf(h) + m.hosts).distinct().take(4), port = p))
                 return conn
             } catch (e: DeniedException) {
-                main.post { forget(); notice("Your Mac no longer recognises this phone. Pair again.") }
+                main.post { forget(); notice("Your computer no longer recognises this phone. Pair again.") }
                 return null
             } catch (_: Exception) {
             }
@@ -210,7 +210,7 @@ class Link(private val context: Context) {
         override fun paused(on: Boolean) = update { it.copy(paused = on) }
         override fun filesWaiting() = files.execute(::pull)
         override fun unpaired() {
-            main.post { forget(); notice("Unpaired from the Mac.") }
+            main.post { forget(); notice("Unpaired from your computer.") }
         }
     }
 
@@ -231,7 +231,7 @@ class Link(private val context: Context) {
             val ok = channel?.send(clip) == true
             update {
                 if (ok) it.copy(last = Item(clip.kind, clip.name, clip.data.size.toLong(), true), notice = null)
-                else it.copy(notice = "That didn't reach your Mac. Try again.")
+                else it.copy(notice = "That didn't reach your computer. Try again.")
             }
             main.post { done(ok) }
         }
@@ -243,9 +243,9 @@ class Link(private val context: Context) {
     }
 
     fun blocked(): String? = when {
-        mac == null -> "Pair with your Mac first."
+        mac == null -> "Pair with your computer first."
         state.paused -> "Sharing is paused."
-        channel == null -> "Can't find your Mac. Check both are on the same Wi-Fi."
+        channel == null -> "Can't find your computer. Check both are on the same Wi-Fi."
         else -> null
     }
 
@@ -389,7 +389,7 @@ class Link(private val context: Context) {
 
     private fun load(): Mac? {
         val f = prefs.getString("finger", null) ?: return null
-        return Mac(prefs.getString("name", null) ?: "Mac", f, prefs.getString("hosts", "")!!.split(",").filter { it.isNotEmpty() }, prefs.getInt("port", 47811))
+        return Mac(prefs.getString("name", null) ?: "Computer", f, prefs.getString("hosts", "")!!.split(",").filter { it.isNotEmpty() }, prefs.getInt("port", 47811))
     }
 
     private fun store(m: Mac?) {
