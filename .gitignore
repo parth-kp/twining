@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+build/
+dist/
+DerivedData/
+xcuserdata/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
