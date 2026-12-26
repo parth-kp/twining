@@ -2,7 +2,7 @@ name: Windows
 on:
   push:
     branches: [main, windows]
-    paths: [windows/**, android/core/**, .github/workflows/windows.yml]
+    paths: [windows/**, scripts/mesh-test.py, android/core/**, .github/workflows/windows.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,8 @@ jobs:
           cargo test -p twining-core
           if ($LASTEXITCODE) { exit 1 }
           cargo build -p twining-core
+      - name: Several computers at once
+        run: python scripts/mesh-test.py "$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe"
       - name: Android code against Windows
         working-directory: android
         run: ./gradlew.bat :core:test --tests "*InteropTest*" "-PtwiningPeer=$env:GITHUB_WORKSPACE\windows\target\debug\twining-peer.exe" --console=plain
