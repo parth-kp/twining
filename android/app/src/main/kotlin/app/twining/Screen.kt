@@ -80,9 +80,9 @@ private fun ColumnScope.Unpaired(state: State, busy: Boolean, act: Actions) {
     Column(Modifier.weight(1f).widthIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Strands(twined = false, apart = true, moving = null, pulse = null)
         Spacer(Modifier.height(24.dp))
-        Label("Pair with your Mac", 22, FontWeight.SemiBold, align = TextAlign.Center)
+        Label("Pair with your computer", 22, FontWeight.SemiBold, align = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Label(state.notice ?: "Open Twining in the Mac menu bar, then scan the code. Both need to be on the same Wi-Fi.", 16, color = Colors.current.soft, align = TextAlign.Center, live = true)
+        Label(state.notice ?: "Open Twining on your computer, then scan the code. Both need to be on the same Wi-Fi.", 16, color = Colors.current.soft, align = TextAlign.Center, live = true)
     }
     BigButton(if (busy) "Pairing…" else "Scan code", !busy, act.scan)
     Spacer(Modifier.height(12.dp))
@@ -100,7 +100,7 @@ private fun ColumnScope.Paired(state: State, act: Actions) {
             Label("Phone", 14, FontWeight.Medium)
         }
         Spacer(Modifier.height(16.dp))
-        Label(if (!on) "Can't find your Mac" else if (state.paused) "Paused" else "Connected", 18, FontWeight.SemiBold, Modifier.fillMaxWidth(), align = TextAlign.Center, live = true)
+        Label(if (!on) "Can't find your computer" else if (state.paused) "Paused" else "Connected", 18, FontWeight.SemiBold, Modifier.fillMaxWidth(), align = TextAlign.Center, live = true)
         val hint = state.notice ?: when {
             !on -> "Check both are on the same Wi-Fi. Twining reconnects by itself."
             state.paused -> "Nothing is being shared."

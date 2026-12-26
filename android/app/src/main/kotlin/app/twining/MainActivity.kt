@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pair(text: String) {
-        val code = PairLink.parse(text) ?: return link.notice("That isn't a Twining code. Open Twining in the Mac menu bar and scan the code there.")
+        val code = PairLink.parse(text) ?: return link.notice("That isn't a Twining code. Open Twining on your computer and scan the code there.")
         busy = true
         link.pair(code) { ok ->
             busy = false

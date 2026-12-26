@@ -20,8 +20,8 @@ android {
         minSdk = 29
         // Staying below 37 avoids the local network runtime permission.
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {

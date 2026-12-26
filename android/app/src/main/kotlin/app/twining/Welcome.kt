@@ -77,7 +77,7 @@ private enum class Kind { TEXT, IMAGE, FILE }
 private class Cue(val from: Float, val to: Float, val text: String)
 private class Load(val from: Float, val to: Float, val toPhone: Boolean, val kind: Kind)
 
-private val cues = listOf(Cue(.25f, 1.75f, "Your Mac. Your phone."), Cue(1.85f, 2.85f, "So close."), Cue(3.05f, 4.35f, "Twining"), Cue(4.55f, 6.4f, "Copy here. Paste there."), Cue(6.6f, 8.55f, "Photos and files too."), Cue(8.7f, 9.9f, "No server. No account."))
+private val cues = listOf(Cue(.25f, 1.75f, "Your computer. Your phone."), Cue(1.85f, 2.85f, "So close."), Cue(3.05f, 4.35f, "Twining"), Cue(4.55f, 6.4f, "Copy here. Paste there."), Cue(6.6f, 8.55f, "Photos and files too."), Cue(8.7f, 9.9f, "No server. No account."))
 private val loads = listOf(Load(4.9f, 5.7f, true, Kind.TEXT), Load(6.8f, 7.55f, false, Kind.IMAGE), Load(7.8f, 8.6f, true, Kind.FILE))
 
 class Show(context: Context) {
@@ -144,9 +144,9 @@ class Show(context: Context) {
 
     internal fun words(state: State) = when (phase) {
         Phase.FILM -> cues.firstOrNull { t in it.from..it.to }?.let { Words(it.text, null, t - it.from, ease((it.to - t) / .22f)) }
-        Phase.PAIR -> Words("Now, yours.", state.notice ?: "Open Twining on your Mac, then scan the code it shows.", since - .4f, 1f)
+        Phase.PAIR -> Words("Now, yours.", state.notice ?: "Open Twining on your computer, then scan the code it shows.", since - .4f, 1f)
         Phase.JOIN -> Words("Connected.", "${state.macName} and your phone are tied together.", since, 1f)
-        Phase.DONE -> Words("Try it.", if (sentAt < 0) "Copy anything on your Mac, then paste it here." else "That’s all there is to it.", since, 1f)
+        Phase.DONE -> Words("Try it.", if (sentAt < 0) "Copy anything on your computer, then paste it here." else "That’s all there is to it.", since, 1f)
     }
 
     fun drag(from: Offset, to: Offset, size: Size) {

@@ -46,7 +46,7 @@ class SendActivity : Activity() {
 
     private fun text(s: CharSequence?) {
         if (s.isNullOrEmpty()) return finish("Nothing to send")
-        link.send(Clip("text", "text/plain", "Text", s.toString().toByteArray())) { ok -> finish(if (ok) "Sent to Mac" else link.blocked() ?: "That didn't reach your Mac") }
+        link.send(Clip("text", "text/plain", "Text", s.toString().toByteArray())) { ok -> finish(if (ok) "Sent to computer" else link.blocked() ?: "That didn't reach your computer") }
     }
 
     private fun items(uris: List<Uri>) {
@@ -55,12 +55,12 @@ class SendActivity : Activity() {
             val single = uris.singleOrNull()?.takeIf(::foreign)
             val image = single?.takeIf { contentResolver.getType(it)?.startsWith("image/") == true }?.let(::asImage)
             if (image != null) {
-                link.send(image) { ok -> finish(if (ok) "Sent to Mac" else "That didn't reach your Mac") }
+                link.send(image) { ok -> finish(if (ok) "Sent to computer" else "That didn't reach your computer") }
                 return@thread
             }
             val sources = uris.filter(::foreign).mapNotNull { runCatching { source(it) }.getOrNull() }
             if (sources.isNotEmpty()) link.send(sources)
-            runOnUiThread { finish(if (sources.isEmpty()) "Can't read that file" else "Sending to Mac") }
+            runOnUiThread { finish(if (sources.isEmpty()) "Can't read that file" else "Sending to computer") }
         }
     }
 
