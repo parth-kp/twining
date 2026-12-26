@@ -103,11 +103,21 @@ struct Panel: View {
     }
 
     private func moving(_ m: Hub.Moving) -> some View {
-        let rate = m.rate > 0 ? ", \(Int64(m.rate).formatted(.byteCount(style: .file)))/s" : ""
-        return Card(symbol: "doc", title: m.name, detail: "\(m.done.formatted(.byteCount(style: .file))) of \(m.total.formatted(.byteCount(style: .file)))\(rate)", progress: Double(m.done) / Double(max(m.total, 1))) {
+        let rate = m.rate > 0 ? ", \(short(Int64(m.rate)))/s" : ""
+        return Card(symbol: "doc", title: m.name, detail: "\(amount(m))\(rate)", progress: Double(m.done) / Double(max(m.total, 1))) {
             Button { hub.cancelTransfer() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
                 .buttonStyle(Round()).accessibilityLabel("Cancel transfer")
         }
+    }
+
+    private func amount(_ m: Hub.Moving) -> String {
+        let done = short(m.done), total = short(m.total)
+        return done.suffix(2) == total.suffix(2) ? "\(done.dropLast(3)) of \(total)" : "\(done) of \(total)"
+    }
+
+    /// Whole megabytes, one decimal for gigabytes, so the line fits and doesn't flicker.
+    private func short(_ n: Int64) -> String {
+        n < 1_000_000_000 ? "\((n + 500_000) / 1_000_000) MB" : String(format: "%.1f GB", Double(n) / 1e9)
     }
 
     private var large: some View {
