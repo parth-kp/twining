@@ -12,8 +12,9 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 ![Mac](https://img.shields.io/badge/macOS-14_or_later-2746E8?style=flat-square&logo=apple&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-10_or_later-F0522B?style=flat-square&logo=android&logoColor=white)
-![Size](https://img.shields.io/badge/Mac_download-1.3_MB-555A7C?style=flat-square)
+![Size](https://img.shields.io/badge/Mac_download-under_2_MB-555A7C?style=flat-square)
 
+**[Download](https://github.com/parth-kp/twining/releases/latest)** ·
 [Get started](#-get-started) ·
 [What it does](#-what-it-does) ·
 [Screenshots](#-screenshots) ·
@@ -32,13 +33,22 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 ## 📦 Get started
 
-**1. On your Mac.** Open `Twining.dmg` and drag Twining to Applications, then open it. It lives in the menu bar at the top of your screen.
+**1. On your Mac.** Download [**Twining.dmg**](https://github.com/parth-kp/twining/releases/latest/download/Twining.dmg), open it and drag Twining to Applications, then open it. It lives in the menu bar at the top of your screen.
 
-**2. On your phone.** Open `twining.apk` and allow the install when Android asks.
+**2. On your phone.** Download [**twining.apk**](https://github.com/parth-kp/twining/releases/latest/download/twining.apk), open it and allow the install when Android asks.
 
 **3. Pair them.** A 10-second intro plays on both, then your Mac shows a code. Tap **Scan code** on your phone and point it at the screen. You only do this once.
 
-> **If macOS blocks the app,** go to **System Settings → Privacy & Security** and click **Open Anyway**. This happens once.
+### If macOS blocks the app
+
+Twining isn't notarized by Apple, so macOS may stop it the first time. Drag it to Applications first, then do **one** of these. You only need to once.
+
+- **In System Settings:** open Twining and close the warning. Then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+- **In Terminal:** paste this and press Return. It does the same thing.
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Twining.app && open /Applications/Twining.app
+```
 
 ## ✨ What it does
 
