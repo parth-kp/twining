@@ -68,17 +68,16 @@ class Updater(private val context: Context) {
                     ready != null -> "Version $ready is ready"
                     else -> "Up to date"
                 }
-                ready?.let { if (!quietly()) onReady(it) }
+                ready?.let { if (quiet) quietly() else onReady(it) }
             }
         }
     }
 
     /** Android 12 and later let an app that may install apps update itself without asking. Never while it is being used. */
-    private fun quietly(): Boolean {
-        val link = context.link
-        if (Build.VERSION.SDK_INT < 31 || !prefs.autoUpdate || !allowed || link.watched || link.state.moving != null) return false
-        commit()
-        return true
+    private val quiet get() = Build.VERSION.SDK_INT >= 31 && prefs.autoUpdate && allowed
+
+    private fun quietly() {
+        if (quiet && context.link.resting) commit()
     }
 
     /** From a tap. Asks for permission to install first if it is missing; [resume] carries on afterwards. */

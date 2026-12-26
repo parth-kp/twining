@@ -23,7 +23,7 @@ class LinkService : Service() {
     private val hourly = object : Runnable {
         override fun run() {
             updater.tick()
-            handler.postDelayed(this, 3_600_000)
+            handler.postDelayed(this, BuildConfig.REST_SECONDS * 12_000L)
         }
     }
     private var shown = ""

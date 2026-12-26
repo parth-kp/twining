@@ -63,7 +63,7 @@ Copy text or an image on your Mac and paste it on your phone. Files land in Down
 <td width="50%" valign="top">
 
 ### 📱 Phone to Mac: one tap
-For text, tap **Send to computer** in Quick Settings or on selected text, then press Cmd+V on your Mac. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
+For text, tap the **Twining** tile in Quick Settings, or **Send to computer** on selected text, then press Cmd+V on your Mac. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
 
 </td>
 </tr>

@@ -136,6 +136,7 @@ class SendTile : TileService() {
     override fun onStartListening() {
         qsTile?.run {
             state = if (link.state.status == Status.CONNECTED && !link.state.paused) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            subtitle = "Send clipboard"
             updateTile()
         }
     }

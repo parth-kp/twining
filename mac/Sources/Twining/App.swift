@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             MainActor.assumeIsolated { self?.model.hub.start() }
         }
         model.start()
-        model.updater.isIdle = { [weak self] in self.map { !$0.popover.isShown && $0.welcome == nil && $0.model.hub.moving == nil } ?? false }
+        model.updater.isIdle = { [weak self] in self.map { !$0.popover.isShown && $0.welcome == nil && !$0.model.choosingFolder && !$0.model.hub.isBusy } ?? false }
         model.updater.start()
         if model.hub.link == .unpaired, !CommandLine.arguments.contains("--updated") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.model.welcomed ? self.open() : self.openWelcome() }

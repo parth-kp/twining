@@ -177,7 +177,10 @@ final class Model: ObservableObject {
         hub.downloads = url ?? defaultFolder
     }
 
+    private(set) var choosingFolder = false
+
     func chooseFolder() {
+        choosingFolder = true
         let p = NSOpenPanel()
         p.canChooseFiles = false
         p.canChooseDirectories = true
@@ -188,6 +191,7 @@ final class Model: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in
             MainActor.assumeIsolated {
+                self?.choosingFolder = false
                 if r == .OK, let u = p.url { self?.save(to: u) }
                 self?.showSettings = true
                 self?.onFolderChosen()

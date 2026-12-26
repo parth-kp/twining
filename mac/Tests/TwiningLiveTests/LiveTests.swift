@@ -100,6 +100,7 @@ final class LiveTests: XCTestCase {
         copy { $0.setString("private", forType: .string) }
         try await Task.sleep(for: .seconds(1))
         try render(model, "4-paused")
+        XCTAssertTrue(try Model().hub.paused, "a restart keeps it paused")
         model.hub.setPaused(false)
         try await Task.sleep(for: .seconds(1.2))
         XCTAssertEqual(model.hub.last, before, "a copy made while paused is not sent")

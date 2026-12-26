@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
 
     private fun addTile() {
         if (Build.VERSION.SDK_INT >= 33) getSystemService(StatusBarManager::class.java).requestAddTileService(
-            ComponentName(this, SendTile::class.java), getString(R.string.send_to_mac), Icon.createWithResource(this, R.drawable.ic_twine), mainExecutor,
+            ComponentName(this, SendTile::class.java), getString(R.string.app_name), Icon.createWithResource(this, R.drawable.ic_twine), mainExecutor,
         ) {}
     }
 }

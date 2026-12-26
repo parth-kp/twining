@@ -18,7 +18,14 @@ public final class Hub {
     }
 
     public private(set) var peer: Peer?
-    public private(set) var paused = false
+    /// Kept on disk, so nothing is shared by surprise after a restart. The phone is told on every connection.
+    public private(set) var paused = false {
+        didSet {
+            guard paused != oldValue else { return }
+            if paused { try? Data().write(to: pauseMark) } else { try? FileManager.default.removeItem(at: pauseMark) }
+        }
+    }
+    public var isBusy: Bool { moving != nil || !outbox.isEmpty }
     public private(set) var last: Item?
     public private(set) var moving: Moving?
     public private(set) var notice: String?
@@ -33,6 +40,7 @@ public final class Hub {
 
     public var downloads: URL
     private let dir: URL, name: String
+    private var pauseMark: URL { dir.appendingPathComponent("paused") }
     private let gate: Gate, server: Server
     private let fingerprint: String
     private var clip: FrameConn?
@@ -51,6 +59,7 @@ public final class Hub {
         let identity = try Identity.loadOrCreate(in: dir)
         fingerprint = identity.fingerprint
         peer = (try? Data(contentsOf: dir.appendingPathComponent("peer.json"))).flatMap { try? JSONDecoder().decode(Peer.self, from: $0) }
+        paused = peer != nil && FileManager.default.fileExists(atPath: dir.appendingPathComponent("paused").path)
         gate = Gate(pinned: peer?.fingerprint)
         server = Server(identity: identity, gate: gate, name: name)
         server.onPort = { [weak self] p in MainActor.assumeIsolated { self?.portChanged(p) } }

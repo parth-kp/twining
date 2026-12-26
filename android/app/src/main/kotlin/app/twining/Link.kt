@@ -57,6 +57,14 @@ class Link(private val context: Context) {
 
     /** True while the app's screen is open: retry quickly instead of backing off to save battery. */
     @Volatile var watched = false
+        set(v) {
+            field = v
+            leftAt = SystemClock.elapsedRealtime()
+        }
+    private var leftAt = -REST
+
+    /** Nobody is in the app, or in a picker or scanner it opened, and nothing is on its way. */
+    val resting get() = !watched && state.moving == null && outbox.isEmpty() && SystemClock.elapsedRealtime() - leftAt > REST
 
     private val main = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("link", Context.MODE_PRIVATE)
@@ -404,6 +412,7 @@ class Link(private val context: Context) {
     }
 
     private companion object {
+        val REST = BuildConfig.REST_SECONDS * 1000L
         val WAITS = longArrayOf(1, 2, 5, 10, 30, 60, 300)
     }
 }
