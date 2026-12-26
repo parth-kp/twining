@@ -33,8 +33,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSBonjourServices</key><array><string>_twining._tcp</string></array>
-<key>NSLocalNetworkUsageDescription</key><string>Twining connects directly to your phone over your local network.</string>
-<key>NSDownloadsFolderUsageDescription</key><string>Files from your phone are saved in Downloads.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Twining connects directly to your other devices over your local network.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Received files are saved in Downloads.</string>
 </dict></plist>
 PLIST
 if [ -n "${TWINING_KEYS:-}" ]; then

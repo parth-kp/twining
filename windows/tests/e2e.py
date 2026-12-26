@@ -75,26 +75,31 @@ def click(x, y):
     time.sleep(1)
 
 
-key = ec.generate_private_key(ec.SECP256R1())
-who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "phone")])
-now = datetime.datetime(2025, 1, 1)
-cert = x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(key.public_key()).serial_number(1).not_valid_before(now).not_valid_after(now.replace(year=2045)).sign(key, hashes.SHA256())
-pem = os.path.join(state, "phone.pem")
-with open(pem, "wb") as f:
-    f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()) + cert.public_bytes(serialization.Encoding.PEM))
+def certificate(name):
+    key = ec.generate_private_key(ec.SECP256R1())
+    who = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)])
+    now = datetime.datetime(2025, 1, 1)
+    cert = x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(key.public_key()).serial_number(1).not_valid_before(now).not_valid_after(now.replace(year=2045)).sign(key, hashes.SHA256())
+    pem = os.path.join(state, name + ".pem")
+    with open(pem, "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()) + cert.public_bytes(serialization.Encoding.PEM))
+    return pem, cert.fingerprint(hashes.SHA256()).hex()
+
+
+FIRST, SECOND = certificate("Pixel 8"), certificate("Galaxy Tab")
 
 
 class Phone:
-    def __init__(self, link, **hello):
+    def __init__(self, link, name="Pixel 8", pem=FIRST[0], **hello):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
         ctx.load_cert_chain(pem)
         self.s = ctx.wrap_socket(socket.create_connection(("127.0.0.1", int(link["p"])), 5))
         assert hashlib.sha256(self.s.getpeercert(True)).hexdigest() == link["f"], "fingerprint"
-        self.send({"t": "hello", "v": 1, "name": "Pixel 8", **hello})
+        self.send({"t": "hello", "v": 1, "name": name, **hello})
         welcome = self.next()[0]
-        assert welcome == {"t": "welcome", "name": "Test PC"}, welcome
+        assert (welcome["t"], welcome["name"], welcome["v"]) == ("welcome", "Test PC", 2), welcome
 
     def send(self, h, body=b""):
         j = json.dumps({**h, **({"size": len(body)} if body else {})}).encode()
@@ -109,14 +114,17 @@ class Phone:
             b += d
         return b
 
-    def next(self, want=None):
-        self.s.settimeout(10)
+    def next(self, want=None, wait=10):
+        self.s.settimeout(wait)
         while True:
             h = json.loads(self.read(struct.unpack(">I", self.read(4))[0]))
             body = self.read(h.get("size", 0))
             if want in (None, h["t"]):
                 return h, body
 
+
+# Where things are in Settings with one device paired.
+ADD_ROW, COPY_ROW = 172, 275
 
 app = subprocess.Popen([exe], env=env)
 time.sleep(6)
@@ -154,9 +162,8 @@ up.send({"t": "bye"})
 saved = os.path.join(state, "Downloads", "Boarding pass.pdf")
 assert open(saved, "rb").read() == data
 until("a file from the phone can be pasted", lambda: powershell("(Get-Clipboard -Format FileDropList).FullName").lower().endswith("boarding pass.pdf"))
-phone.s.settimeout(1.5)
 try:
-    h = phone.next()[0]
+    h = phone.next(wait=1.5)[0]
     sys.exit(f"FAIL echoed {h}")
 except (TimeoutError, socket.timeout):
     print("ok   nothing is echoed back")
@@ -180,14 +187,61 @@ time.sleep(5)
 shot("5-panel-searching")
 click(288, 30)
 shot("5b-settings")
-click(274, 130)
+click(274, COPY_ROW)
 shot("5c-settings-changed")
 settings = os.path.join(state, "settings.json")
 assert os.path.exists(settings) and json.load(open(settings))["no_copy"] is True, "the switch was not saved"
 print("ok   settings open and a switch is saved")
 app.kill()
 app.wait()
-os.remove(os.path.join(state, "peer.json"))
+
+new, old = os.path.join(state, "peers.json"), os.path.join(state, "peer.json")
+os.remove(new)
+with open(old, "w") as f:
+    json.dump({"fingerprint": FIRST[1], "name": "Pixel 8"}, f)
+app = subprocess.Popen([exe], env=env)
+time.sleep(5)
+phone = Phone(link, ch="clip")
+assert os.path.exists(new) and not os.path.exists(old), os.listdir(state)
+print("ok   a phone paired with 1.2 is still paired")
+click(288, 30)
+click(160, ADD_ROW)
+link2 = scan("7-add-a-device", 15)
+tablet = Phone(link2, "Galaxy Tab", SECOND[0], ch="clip", secret=link2["s"])
+time.sleep(1)
+shot("7b-two-devices")
+powershell("Set-Clipboard -Value 'for everyone'")
+for p in (phone, tablet):
+    h, body = p.next("clip")
+    p.send({"t": "ack", "id": h["id"]})
+    assert body == b"for everyone", (h, body)
+print("ok   a copy on the PC reaches both")
+phone.send({"t": "clip", "id": str(uuid.uuid4()), "kind": "text", "mime": "text/plain", "name": "Text"}, b"passed on")
+phone.next("ack")
+h, body = tablet.next("clip")
+tablet.send({"t": "ack", "id": h["id"]})
+assert body == b"passed on", (h, body)
+until("a copy on one phone reaches the PC and the other phone", lambda: powershell("Get-Clipboard") == "passed on")
+app.kill()
+app.wait()
+
+app = subprocess.Popen([exe, "--hidden", saved], env=env)
+time.sleep(5)
+phone, tablet = Phone(link, ch="clip"), Phone(link, "Galaxy Tab", SECOND[0], ch="clip")
+time.sleep(1)
+shot("8-send-to")
+panel()
+for p in (phone, tablet):
+    try:
+        while True:
+            h = p.next(wait=1.5)[0]
+            assert h["t"] not in ("files", "offer"), h
+    except (TimeoutError, socket.timeout):
+        pass
+print("ok   with two devices, a file waits to be told where to go")
+app.kill()
+app.wait()
+os.remove(new)
 app = subprocess.Popen([exe], env=env)
 link = scan("6-panel-code", 15)
 print("ok   the panel's code scans")

@@ -25,6 +25,16 @@ pub fn clean(raw: &str) -> String {
     s
 }
 
+/// Device names have to fit in one mDNS label.
+pub fn device(raw: &str) -> Option<String> {
+    let mut s: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().trim().into();
+    while s.len() > 63 {
+        s.pop();
+    }
+    let s = s.trim_end();
+    (!s.is_empty()).then(|| s.into())
+}
+
 fn tidy(s: &str) -> String {
     s.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).trim_start().to_string()
 }
@@ -55,6 +65,14 @@ pub fn free(name: &str, dir: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_names_fit() {
+        assert_eq!(device("  Ann's\nPC "), Some("Ann's PC".into()));
+        assert_eq!(device(" \n"), None);
+        let long = device(&"é".repeat(60)).unwrap();
+        assert_eq!((long.len(), long.chars().count()), (62, 31));
+    }
 
     #[test]
     fn names() {

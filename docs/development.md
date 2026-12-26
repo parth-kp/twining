@@ -20,7 +20,7 @@ flowchart LR
     PHONE -- "files, only when needed" --> MAC
 ```
 
-The Mac listens and the phone connects. Files get a connection of their own, so a large video never holds up a line of text.
+Computers listen and phones connect. Between two computers, the one that picked the other from its list connects. The diagrams show one computer and one phone; any device can have several links, and each copy is [passed on](protocol.md#passing-copies-on) once. Files get a connection of their own, so a large video never holds up a line of text.
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,8 @@ The phone retries after 1, 2, 5, 10, 30, 60 and then every 300 seconds. It tries
 |---|---|
 | Someone on the same Wi-Fi reads the traffic | TLS 1.3 only, with keys that never leave each device |
 | A stranger connects to your Mac | Unknown certificates are refused during the handshake unless a pairing code is on screen |
-| Someone reuses an old pairing code | It works once, expires after 2 minutes, and stops working when the panel closes |
+| Someone in the middle while two computers pair | Both show six digits made from both certificates and random numbers each side committed to first, so a match can't be prepared |
+| Someone reuses an old pairing code | It works once, expires after 2 minutes, and stops working when the pairing screen closes |
 | Another machine pretends to be your Mac | The phone checks the certificate fingerprint it got from the code |
 | A file is named `../../something` | Names are cleaned, and existing files are never overwritten |
 

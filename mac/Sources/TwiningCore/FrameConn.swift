@@ -7,19 +7,21 @@ public final class FrameConn: @unchecked Sendable {
 
     init(_ conn: NWConnection) { self.conn = conn }
 
-    func start() async throws {
+    func start(within seconds: Double = 10) async throws {
         let once = Once()
         try await withCheckedThrowingContinuation { (k: CheckedContinuation<Void, Error>) in
             conn.stateUpdateHandler = { [conn] state in
                 switch state {
                 case .ready: once.run { k.resume() }
+                // Refused or unreachable. Network.framework would keep trying; the caller has its own plan.
+                case .waiting(let e): once.run { k.resume(throwing: e) }; conn.cancel()
                 case .failed(let e): once.run { k.resume(throwing: e) }; conn.cancel()
                 case .cancelled: once.run { k.resume(throwing: WireError.closed) }
                 default: break
                 }
             }
             conn.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + 10) { [conn] in once.run { conn.cancel(); k.resume(throwing: WireError.timeout) } }
+            queue.asyncAfter(deadline: .now() + seconds) { [conn] in once.run { conn.cancel(); k.resume(throwing: WireError.timeout) } }
         }
     }
 
@@ -44,7 +46,13 @@ public final class FrameConn: @unchecked Sendable {
     public func next() async throws -> Frame {
         let n = try FrameCodec.headerLength(try await read(4))
         let h = try FrameCodec.header(try await read(n))
-        return Frame(header: h, body: (h.size ?? 0) > 0 ? try await read(h.size!) : Data())
+        let at = Clock.now
+        return Frame(header: h, body: (h.size ?? 0) > 0 ? try await read(h.size!) : Data(), at: at)
+    }
+
+    var remote: (host: String, port: UInt16)? {
+        guard case .hostPort(let h, let p) = conn.currentPath?.remoteEndpoint, case .ipv4(let a) = h else { return nil }
+        return (a.rawValue.map(String.init).joined(separator: "."), p.rawValue)
     }
 
     public func close() { conn.cancel() }

@@ -22,7 +22,7 @@ final class CoreTests: XCTestCase {
     }
 
     func testGateRefusesStrangersUnlessPairing() {
-        let g = Gate(pinned: "a"), now = Date()
+        let g = Gate(pinned: ["a"]), now = Date()
         XCTAssertTrue(g.mayHandshake("a"))
         XCTAssertFalse(g.mayHandshake("b"))
         XCTAssertEqual(g.admit("a", secret: nil), .known)
@@ -38,11 +38,11 @@ final class CoreTests: XCTestCase {
     }
 
     func testForgetAndClose() {
-        let g = Gate(pinned: "a")
+        let g = Gate(pinned: ["a"])
         let s = g.openPairing()
         g.closePairing()
         XCTAssertEqual(g.admit("b", secret: s), .denied)
-        g.forget()
+        g.forget("a")
         XCTAssertEqual(g.admit("a", secret: nil), .denied)
     }
 
@@ -77,5 +77,50 @@ final class CoreTests: XCTestCase {
         let q = URLComponents(string: u)!.queryItems!
         XCTAssertEqual(q.first { $0.name == "n" }?.value, "Mac & Co+")
         XCTAssertTrue(u.contains("%2B"))
+    }
+
+    func testNewestCopyWins() {
+        func clip(_ s: String) -> Hub.Clip { .init(kind: "text", mime: "", name: "Text", data: Data(s.utf8)) }
+        var n = Newest()
+        let now = Clock.now
+        XCTAssertTrue(n.arrived("1", clip("a"), at: now - 500))
+        XCTAssertFalse(n.arrived("1", clip("a"), at: now), "the same copy by another way round")
+        n.made(clip("b"), at: now - 100)
+        XCTAssertFalse(n.arrived("2", clip("old"), at: now - 200))
+        XCTAssertFalse(n.arrived("2", clip("old"), at: now), "still old when it comes back")
+        XCTAssertEqual(n.live()?.data, Data("b".utf8))
+        XCTAssertTrue(n.arrived("3", clip("c"), at: now - 100.5), "about the same moment")
+        n.made(nil)
+        XCTAssertNil(n.live(), "a secret is never sent")
+        XCTAssertFalse(n.arrived("4", clip("d"), at: now - 50), "and isn't replaced by something older")
+        n.made(clip("e"), at: now - 601)
+        XCTAssertNil(n.live(), "ten minutes is too late")
+    }
+
+    func testDigits() {
+        let d = Attempt.digits(listener: String(repeating: "11", count: 32), dialer: String(repeating: "22", count: 32), a: Data(repeating: 0x33, count: 32), b: Data(repeating: 0x44, count: 32))
+        XCTAssertEqual(d, "650758")
+    }
+
+    func testDeviceNames() {
+        XCTAssertEqual(SafeName.device("  Ann\n's Mac "), "Ann's Mac")
+        XCTAssertLessThanOrEqual(SafeName.device(String(repeating: "👋", count: 40)).utf8.count, 63)
+    }
+
+    @MainActor func testKeepsPairingFromBefore() throws {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let old = d.appendingPathComponent("peer.json")
+        try Data(#"{"fingerprint":"ab","name":"Pixel 9"}"#.utf8).write(to: old)
+        try Data().write(to: d.appendingPathComponent("paused"))
+        let hub = try Hub(dir: d, downloads: d, name: "Mac")
+        XCTAssertEqual(hub.devices.map(\.name), ["Pixel 9"])
+        XCTAssertEqual(hub.devices.first?.icon, "phone")
+        XCTAssertTrue(hub.paused)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+        hub.setDevice("ab", name: "Work phone", icon: "work")
+        XCTAssertEqual(try Hub(dir: d, downloads: d, name: "Mac").devices.map(\.name), ["Work phone"])
+        hub.unpair("ab")
+        XCTAssertEqual(try Hub(dir: d, downloads: d, name: "Mac").link, .unpaired)
     }
 }

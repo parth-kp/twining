@@ -39,7 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         item.button?.window?.delegate = self
         popover.behavior = .transient
         popover.delegate = self
-        model.onChange = { [weak self] in self?.updateIcon() }
+        model.onChange = { [weak self] in
+            self?.updateIcon()
+            self?.keepOpen()
+        }
         model.onFolderChosen = { [weak self] in self?.open() }
         updateIcon()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -130,11 +133,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         model.panelClosed()
     }
 
+    /// Pairing brings up system questions, which would otherwise close the panel and stop the pairing.
+    private func keepOpen() { popover.behavior = model.page == .add || model.hub.pairing != .idle ? .applicationDefined : .transient }
+
     private func updateIcon() {
         let hub = model.hub
         item.button?.image = StrandIcon.menuBar
         item.button?.appearsDisabled = hub.link == .searching || hub.paused
-        let s = switch hub.link { case .unpaired: "not paired"; case .searching: "looking for \(hub.peer?.name ?? "phone")"; case .connected: hub.paused ? "paused" : "connected" }
+        let there = hub.devices.filter(\.connected).map(\.name)
+        let s = switch hub.link { case .unpaired: "not paired"; case .searching: "looking for \(hub.devices.count == 1 ? hub.devices[0].name : "your devices")"; case .connected: hub.paused ? "paused" : "connected to \(there.formatted())" }
         item.button?.setAccessibilityLabel("Twining, \(s)")
         item.button?.toolTip = "Twining, \(s)"
     }

@@ -137,7 +137,7 @@ final class Show {
             guard let c = Self.cues.first(where: { t >= $0.0 && t <= $0.1 }) else { return nil }
             return (c.2, nil, t - c.0, ease((c.1 - t) / 0.22))
         case .pair: return ("Now, yours.", model.hub.notice ?? "Open Twining on your phone and scan this code.", since - 0.4, 1)
-        case .join: return ("Connected.", "Your Mac and \(model.hub.peer?.name ?? "phone") are tied together.", since, 1)
+        case .join: return ("Connected.", "Your Mac and \(model.hub.devices.last?.name ?? "phone") are tied together.", since, 1)
         case .done: return ("Try it.", sent == nil ? "Copy anything on this Mac, then paste it on your phone." : "That’s all there is to it.", since, 1)
         }
     }

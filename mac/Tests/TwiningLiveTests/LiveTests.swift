@@ -35,9 +35,9 @@ final class LiveTests: XCTestCase {
         try await until("still connected") { model.hub.link == .connected }
         try render(model, "2-connected")
 
-        model.showSettings = true
+        model.page = .settings
         try render(model, "2-settings")
-        model.showSettings = false
+        model.page = .home
 
         // Send files on the phone: the photo is saved, and can be pasted as a picture or as a file.
         let tap = out.appendingPathComponent("tap.sh")
@@ -114,10 +114,10 @@ final class LiveTests: XCTestCase {
         try Data(count: 400_000_000).write(to: big)
         copy { $0.writeObjects([big as NSURL]) }
         try await until("held back") { !model.large.isEmpty }
-        XCTAssertNil(model.hub.moving)
+        XCTAssertTrue(model.hub.moving.isEmpty)
         try render(model, "5-large")
         model.sendLarge()
-        try await until("moving") { (model.hub.moving?.rate ?? 0) > 0 }
+        try await until("moving") { (model.hub.moving.first?.rate ?? 0) > 0 }
         try render(model, "6-sending")
         adb("shell am start -n app.twining/.MainActivity")
         try await Task.sleep(for: .seconds(0.4))

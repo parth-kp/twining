@@ -2,7 +2,19 @@ import Foundation
 
 public struct Peer: Codable, Equatable, Sendable {
     public var fingerprint: String
+    /// What it calls itself. `label` and `picture` are what it's called here.
     public var name: String
+    public var icon: String?
+    public var v: Int?
+    public var label: String?
+    public var picture: String?
+    /// Only for version 1 phones, which don't say so themselves when they reconnect.
+    public var paused: Bool?
+    /// Set when we connect to it, rather than it to us.
+    public var hosts: [String]?
+    public var port: UInt16?
+
+    var dials: Bool { hosts != nil }
 }
 
 /// Decides who may connect. Called from network queues, so every access is locked.
@@ -11,11 +23,11 @@ public final class Gate: @unchecked Sendable {
     public static let lifetime: TimeInterval = 120
 
     private let lock = NSLock()
-    private var pinned: String?
+    private var pinned: Set<String>
     private var secret: Data?
     private var expires = Date.distantPast
 
-    public init(pinned: String?) { self.pinned = pinned }
+    public init(pinned: Set<String>) { self.pinned = pinned }
 
     public func openPairing(now: Date = Date()) -> String {
         var bytes = Data(count: 16)
@@ -30,19 +42,22 @@ public final class Gate: @unchecked Sendable {
 
     public func closePairing() { lock.withLock { secret = nil } }
 
-    public func forget() { lock.withLock { pinned = nil; secret = nil } }
+    public func pin(_ fingerprint: String) { lock.withLock { _ = pinned.insert(fingerprint) } }
+
+    public func forget(_ fingerprint: String) { lock.withLock { _ = pinned.remove(fingerprint) } }
+
+    var isOpen: Bool { lock.withLock { secret != nil && Date() < expires } }
 
     /// During the TLS handshake, before the peer has shown a secret.
     public func mayHandshake(_ fingerprint: String, now: Date = Date()) -> Bool {
-        lock.withLock { fingerprint == pinned || (secret != nil && now < expires) }
+        lock.withLock { pinned.contains(fingerprint) || (secret != nil && now < expires) }
     }
 
     public func admit(_ fingerprint: String, secret offered: String?, now: Date = Date()) -> Verdict {
         lock.withLock {
-            if fingerprint == pinned { return .known }
-            guard let secret, now < expires, let offered, constantTimeEqual(secret.base64URL, offered) else { return .denied }
+            guard let secret, now < expires, let offered, constantTimeEqual(secret.base64URL, offered) else { return pinned.contains(fingerprint) ? .known : .denied }
             self.secret = nil
-            pinned = fingerprint
+            pinned.insert(fingerprint)
             return .paired
         }
     }

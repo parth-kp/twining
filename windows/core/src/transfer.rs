@@ -88,7 +88,11 @@ pub fn part(partials: &Path, id: &str) -> PathBuf {
 
 /// Half-received files are kept so they can resume. After a day the sender isn't coming back for them.
 pub fn sweep(partials: &Path) {
-    clear(partials, |age| age > Duration::from_secs(86_400));
+    let old = |age| age > Duration::from_secs(86_400);
+    clear(partials, old);
+    for d in fs::read_dir(partials).into_iter().flatten().flatten() {
+        clear(&d.path(), old);
+    }
 }
 
 pub fn clear(partials: &Path, unwanted: impl Fn(Duration) -> bool) {

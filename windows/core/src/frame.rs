@@ -32,6 +32,12 @@ pub struct Header {
     pub ok: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<String>,
 }
 
 impl Header {
@@ -48,6 +54,7 @@ pub enum WireError {
     BadFrame,
     Closed,
     Timeout,
+    Denied,
     Cancelled,
     HashMismatch,
     NotAFile,

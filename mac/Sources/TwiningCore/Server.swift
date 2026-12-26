@@ -5,7 +5,7 @@ final class Server {
     static let preferredPort: UInt16 = 47811
     private let identity: Identity
     private let gate: Gate
-    private let name: String
+    private var name: String
     private var listener: NWListener?
     var onConnection: (FrameConn) -> Void = { _ in }
     var onPort: (UInt16?) -> Void = { _ in }
@@ -18,25 +18,11 @@ final class Server {
 
     func start(port: UInt16 = Server.preferredPort) {
         stop()
-        let tls = NWProtocolTLS.Options(), sec = tls.securityProtocolOptions, gate = gate
-        sec_protocol_options_set_local_identity(sec, sec_identity_create(identity.secIdentity)!)
-        sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv13)
-        sec_protocol_options_set_peer_authentication_required(sec, true)
-        sec_protocol_options_set_verify_block(sec, { _, trust, done in
-            let t = sec_trust_copy_ref(trust).takeRetainedValue()
-            guard let leaf = (SecTrustCopyCertificateChain(t) as? [SecCertificate])?.first else { return done(false) }
-            done(gate.mayHandshake(sha256Hex(SecCertificateCopyData(leaf) as Data)))
-        }, .global(qos: .userInitiated))
-        let tcp = NWProtocolTCP.Options()
-        tcp.noDelay = true
-        tcp.enableKeepalive = true
-        tcp.keepaliveIdle = 120
-        tcp.keepaliveInterval = 15
-        tcp.keepaliveCount = 3
-        let params = NWParameters(tls: tls, tcp: tcp)
+        let gate = gate
+        let params = Self.parameters(identity) { gate.mayHandshake($0) }
         params.allowLocalEndpointReuse = true
         guard let l = try? NWListener(using: params, on: NWEndpoint.Port(rawValue: port) ?? .any) else { return onPort(nil) }
-        l.service = NWListener.Service(name: name, type: "_twining._tcp")
+        l.service = service
         l.newConnectionHandler = { [weak self] c in self?.onConnection(FrameConn(c)) }
         l.stateUpdateHandler = { [weak self, weak l] state in
             guard let self, let l, l === self.listener else { return }
@@ -48,6 +34,37 @@ final class Server {
         }
         listener = l
         l.start(queue: .main)
+    }
+
+    private var service: NWListener.Service {
+        .init(name: name, type: Nearby.type, txtRecord: NWTXTRecord(["id": String(identity.fingerprint.prefix(16))]))
+    }
+
+    func rename(_ s: String) {
+        name = s
+        listener?.service = service
+    }
+
+    static func parameters(_ identity: Identity, trusts: @escaping @Sendable (String) -> Bool) -> NWParameters {
+        let tls = NWProtocolTLS.Options(), sec = tls.securityProtocolOptions
+        sec_protocol_options_set_local_identity(sec, sec_identity_create(identity.secIdentity)!)
+        sec_protocol_options_set_min_tls_protocol_version(sec, .TLSv13)
+        sec_protocol_options_set_peer_authentication_required(sec, true)
+        // A resumed session would skip the check below.
+        sec_protocol_options_set_tls_resumption_enabled(sec, false)
+        sec_protocol_options_set_tls_tickets_enabled(sec, false)
+        sec_protocol_options_set_verify_block(sec, { _, trust, done in
+            let t = sec_trust_copy_ref(trust).takeRetainedValue()
+            guard let leaf = (SecTrustCopyCertificateChain(t) as? [SecCertificate])?.first else { return done(false) }
+            done(trusts(sha256Hex(SecCertificateCopyData(leaf) as Data)))
+        }, .global(qos: .userInitiated))
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 120
+        tcp.keepaliveInterval = 15
+        tcp.keepaliveCount = 3
+        return NWParameters(tls: tls, tcp: tcp)
     }
 
     func stop() {

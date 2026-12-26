@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import IOKit.ps
 import ServiceManagement
 import TwiningCore
 import UniformTypeIdentifiers
@@ -11,13 +12,16 @@ final class Model: ObservableObject {
     let hub: Hub
     let updater = Updater()
     @Published var pairCode: String?
+    /// Files that wait for someone to press Send, because they're large or could go to several devices.
     @Published private(set) var large: [URL] = []
-    @Published var showSettings = false
+    @Published var chosen: Set<String> = []
+    @Published var page = Page.home { didSet { if page != oldValue { refreshCode() } } }
     @Published private var prefs: Prefs { didSet { try? JSONEncoder().encode(prefs).write(to: prefsFile, options: .atomic) } }
     var onChange: () -> Void = {}
     var onFolderChosen: () -> Void = {}
 
-    private struct Prefs: Codable { var folder: String?, copyFiles: Bool?, autoUpdate: Bool? }
+    enum Page: Equatable { case home, settings, add, me, device(String) }
+    private struct Prefs: Codable { var folder: String?, copyFiles: Bool?, autoUpdate: Bool?, sendTo: [String]? }
     private let prefsFile: URL
     private let defaultFolder: URL
 
@@ -25,7 +29,6 @@ final class Model: ObservableObject {
     private let board: NSPasteboard
     private var handled: Int
     private let seen: URL
-    private var unsentSince: Date?
     private var timer: Timer?
     private var renew: Timer?
 
@@ -44,14 +47,22 @@ final class Model: ObservableObject {
         hub = try Hub(
             dir: dir,
             downloads: saved.folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultFolder,
-            name: vars["TWINING_NAME"] ?? Host.current().localizedName ?? "Mac"
+            name: vars["TWINING_NAME"] ?? Host.current().localizedName ?? "Mac",
+            icon: Self.hasBattery ? "laptop" : "desktop"
         )
         updater.auto = saved.autoUpdate ?? true
         hub.onChange = { [weak self] in self?.changed() }
         hub.onClip = { [weak self] in self?.received($0) }
         hub.onFiles = { [weak self] in self?.received($0) }
-        hub.onConnected = { [weak self] in self?.flush() }
         hub.onResumed = { [weak self] in self?.skipCurrent() }
+        hub.onCodeUsed = { [weak self] in self?.refreshCode() }
+        known = Set(hub.devices.map(\.id))
+    }
+
+    private static var hasBattery: Bool {
+        let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+        let all = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
+        return all.contains { (IOPSGetPowerSourceDescription(info, $0)?.takeUnretainedValue() as? [String: Any])?[kIOPSTypeKey] as? String == kIOPSInternalBatteryType }
     }
 
     func start() {
@@ -79,16 +90,30 @@ final class Model: ObservableObject {
     func panelClosed() {
         panelOpen = false
         renew?.invalidate()
-        pairCode = nil
-        showSettings = false
-        hub.closePairing()
+        page = .home
+        refreshCode()
     }
 
-    private func refreshCode() { pairCode = panelOpen ? hub.openPairing() : nil }
+    /// Unknown devices can only try to pair while this is true.
+    var isPairing: Bool { panelOpen && (page == .add || hub.link == .unpaired) }
+
+    private func refreshCode() {
+        if isPairing { pairCode = hub.openPairing() } else if pairCode != nil {
+            pairCode = nil
+            hub.closePairing()
+        }
+    }
+
+    private var known: Set<String> = []
 
     private func changed() {
-        if panelOpen, hub.link == .unpaired, pairCode == nil { refreshCode() }
-        if hub.link != .unpaired { pairCode = nil }
+        let ids = Set(hub.devices.map(\.id))
+        if ids != known {
+            if page == .add, !ids.isSubset(of: known) { page = .home }
+            if case .device(let id) = page, !ids.contains(id) { page = .settings }
+            known = ids
+        }
+        if isPairing != (pairCode != nil) { refreshCode() }
         objectWillChange.send()
         onChange()
     }
@@ -100,31 +125,18 @@ final class Model: ObservableObject {
         guard board.changeCount != handled else { return }
         handled = board.changeCount
         large = []
-        guard hub.link != .unpaired, !hub.paused else { return }
-        unsentSince = Date()
-        flush()
+        guard hub.link != .unpaired, !hub.paused else { return hub.touch() }
+        switch Clipboard.read(board) {
+        case .nothing: hub.touch()
+        case .files(let urls):
+            hub.touch()
+            if hub.link == .connected { offer(urls, copied: true) }
+        case .clip(let c): hub.publish(c)
+        }
     }
 
     private func skipCurrent() {
         handled = board.changeCount
-        unsentSince = nil
-    }
-
-    private func flush() {
-        guard let since = unsentSince, hub.link == .connected, !hub.paused else { return }
-        guard Date().timeIntervalSince(since) < 600 else { unsentSince = nil; return }
-        let count = handled
-        switch Clipboard.read(board) {
-        case .nothing: unsentSince = nil
-        case .files(let urls):
-            unsentSince = nil
-            let total = urls.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-            if total <= Self.autoLimit { hub.send(files: urls) } else { large = urls }
-        case .clip(let c):
-            Task {
-                if await hub.send(c), handled == count { unsentSince = nil }
-            }
-        }
     }
 
     private func received(_ c: Hub.Clip) {
@@ -152,20 +164,35 @@ final class Model: ObservableObject {
         skipCurrent()
     }
 
-    // MARK: Panel actions
+    // MARK: Sending files
 
-    var canDrop: Bool { hub.link == .connected && !hub.paused }
+    var ready: [Hub.Device] { hub.devices.filter { $0.connected && !$0.paused } }
+    var canDrop: Bool { !ready.isEmpty && !hub.paused }
+    var asks: Bool { ready.count > 1 }
+
+    private func offer(_ urls: [URL], copied: Bool) {
+        let total = urls.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        guard asks || (copied && total > Self.autoLimit) else { return hub.send(files: urls, to: ready.map(\.id)) }
+        chosen = asks ? Set(prefs.sendTo ?? []).intersection(ready.map(\.id)) : Set(ready.map(\.id))
+        large = urls
+    }
 
     func drop(_ urls: [URL]) -> Bool {
         guard canDrop, !urls.isEmpty else { return false }
-        hub.send(files: urls)
+        page = .home
+        offer(urls, copied: false)
         return true
     }
 
     func sendLarge() {
-        hub.send(files: large)
+        let to = asks ? chosen.intersection(ready.map(\.id)) : Set(ready.map(\.id))
+        guard !to.isEmpty else { return }
+        if asks { prefs.sendTo = Array(to) }
+        hub.send(files: large, to: to)
         large = []
     }
+
+    func keepLarge() { large = [] }
 
     // MARK: Settings
 
@@ -187,13 +214,13 @@ final class Model: ObservableObject {
         p.canCreateDirectories = true
         p.directoryURL = folder
         p.prompt = "Save Here"
-        p.message = "Choose where files from your phone are saved."
+        p.message = "Choose where received files are saved."
         NSApp.activate(ignoringOtherApps: true)
         p.begin { [weak self] r in
             MainActor.assumeIsolated {
                 self?.choosingFolder = false
                 if r == .OK, let u = p.url { self?.save(to: u) }
-                self?.showSettings = true
+                self?.page = .settings
                 self?.onFolderChosen()
             }
         }

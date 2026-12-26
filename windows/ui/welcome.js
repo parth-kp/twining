@@ -48,7 +48,7 @@ const film=t=>({hL:K(t,[[0,0],[1.1,.36],[1.95,.6],[2.35,.36],[2.5,.36],[3,1]]),h
   day:K(t,[[0,0],[2.8,.12],[3.15,1]]),q:K(t,[[9.6,0],[10,0]]),ink:1,tiny:0});
 let phase='film',T=0,P=0,M=0,last=0,run=false,mode='Mac',app=null,seenAt=0,kind='text',v=film(0),hello=-9,helloDir=1,flash=-9,clock=0,plucks=[],si=0,fi=0,tried=false;
 const GOAL={wait:{q:0,ink:1,dev:0,amp:.1,tw:1,day:1},pair:{q:1,ink:0,dev:0,amp:.1,tw:1,day:1},join:{q:0,ink:1,dev:0,amp:.13,tw:1,day:1},done:{q:0,ink:1,dev:1,amp:.055,tw:1,day:1}};
-const TXT={pair:()=>['Now, yours.',app?.notice??'Open Twining on your phone and scan this code.'],join:()=>['Connected.',`Your PC and ${app?.peer??'phone'} are tied together.`],
+const TXT={pair:()=>['Now, yours.',app?.notice??'Open Twining on your phone and scan this code.'],join:()=>['Connected.',`Your PC and ${app?.devices?.[0]?.name??'phone'} are tied together.`],
   done:()=>['Try it.',tried?'That’s all there is to it.':'Copy anything here, then paste it on your phone.']};
 let shown='';
 function say(id,a,b){if(id===shown)return;shown=id;const el=$('say');el.textContent='';if(!a)return;const h=document.createElement('h1');a.split(' ').forEach((w,i,l)=>{const s=document.createElement('span');s.textContent=w+(i<l.length-1?' ':'');h.append(s)});el.append(h);if(b){const p=document.createElement('p'),s=document.createElement('span');s.style.whiteSpace='normal';s.textContent=b;p.append(s);el.append(p)}}

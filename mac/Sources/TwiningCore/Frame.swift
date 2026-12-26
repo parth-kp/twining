@@ -16,6 +16,9 @@ public struct Header: Codable, Equatable, Sendable {
     public var sha256: String?
     public var ok: Bool?
     public var on: Bool?
+    public var icon: String?
+    public var age: Int64?
+    public var nonce: String?
 
     public init(_ t: String, id: String? = nil) {
         self.t = t
@@ -26,6 +29,13 @@ public struct Header: Codable, Equatable, Sendable {
 public struct Frame: Sendable {
     public var header: Header
     public var body: Data
+    /// When the header arrived. A large body can take a long time after it.
+    var at = Clock.now
+}
+
+/// Seconds on a clock that keeps running during sleep and ignores changes to the time of day.
+enum Clock {
+    static var now: TimeInterval { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 }
 }
 
 public enum WireError: Error { case badFrame, closed, timeout, denied, cancelled, hashMismatch, notAFile }

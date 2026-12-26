@@ -50,7 +50,7 @@ final class ReadmeShots: XCTestCase {
         adb("shell sh /data/local/tmp/tap.sh 'text=\\\"Send files\\\"'")
         try await wait(1.5)
         adb("shell sh /data/local/tmp/tap.sh Harbour.mov")
-        try await until(30) { model.hub.moving.map { Double($0.done) / Double($0.total) > 0.5 } ?? false }
+        try await until(30) { model.hub.moving.first.map { Double($0.done) / Double($0.total) > 0.5 } ?? false }
         let phone = Process()
         phone.executableURL = URL(fileURLWithPath: "/bin/sh")
         phone.arguments = ["-c", "adb exec-out screencap -p > '\(out)/phone-sending.png'"]

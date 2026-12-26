@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import TwiningCore
 
@@ -6,7 +5,6 @@ struct Panel: View {
     @ObservedObject var model: Model
     @State private var over = false
     @State private var bead: Double?
-    @State private var sure = false
     @Environment(\.accessibilityReduceMotion) private var calm
 
     private var hub: Hub { model.hub }
@@ -15,7 +13,13 @@ struct Panel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if model.showSettings { settings } else if hub.link == .unpaired { pairing } else { paired }
+            switch model.page {
+            case .settings: settings
+            case .add: AddDevice(model: model)
+            case .me: Editor(name: hub.name, icon: hub.icon, hint: "Your other devices see this name.") { hub.setMe(name: $0, icon: $1) }
+            case .device(let id): if let d = hub.devices.first(where: { $0.id == id }) { DevicePage(hub: hub, device: d).id(id) }
+            case .home: if hub.link == .unpaired { AddDevice(model: model) } else { paired }
+            }
         }
         .padding(14)
         .frame(width: 300)
@@ -24,79 +28,121 @@ struct Panel: View {
 
     private var header: some View {
         HStack {
-            if model.showSettings {
-                Button { model.showSettings = false } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)) }
+            if model.page != .home {
+                Button { model.page = back } label: { Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold)) }
                     .buttonStyle(Round()).accessibilityLabel("Back")
             }
-            Text(model.showSettings ? "Settings" : "Twining").font(.system(size: 15, weight: .semibold))
+            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
             Spacer()
-            if on, !model.showSettings {
-                Button { hub.setPaused(!hub.paused) } label: { Image(systemName: hub.paused ? "play.fill" : "pause.fill").font(.system(size: 12)) }
-                    .buttonStyle(Round())
-                    .accessibilityLabel(hub.paused ? "Resume sharing" : "Pause sharing")
-            }
-            if !model.showSettings {
-                Button { model.showSettings = true } label: { Image(systemName: "gearshape.fill").font(.system(size: 13)) }
+            if model.page == .home {
+                if on {
+                    Button { hub.setPaused(!hub.paused) } label: { Image(systemName: hub.paused ? "play.fill" : "pause.fill").font(.system(size: 12)) }
+                        .buttonStyle(Round())
+                        .accessibilityLabel(hub.paused ? "Resume sharing" : "Pause sharing")
+                }
+                Button { model.page = .settings } label: { Image(systemName: "gearshape.fill").font(.system(size: 13)) }
                     .buttonStyle(Round()).accessibilityLabel("Settings")
             }
         }
         .frame(height: 34)
     }
 
-    // MARK: Pairing
+    private var back: Model.Page { model.page == .settings ? .home : .settings }
 
-    @ViewBuilder private var pairing: some View {
-        if let code = model.pairCode, let img = Self.qr(code) {
-            Image(nsImage: img).interpolation(.none).resizable().frame(width: 196, height: 196)
-                .padding(12).background(.white, in: .rect(cornerRadius: 14)).padding(.vertical, 8)
-                .accessibilityLabel("Pairing code")
-            Text("Scan with Twining on your phone").fontWeight(.semibold)
-            Text(hub.notice ?? "This code works once. Both devices need to be on the same Wi-Fi.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 3)
-        } else {
-            Text(hub.notice ?? "Getting ready…").foregroundStyle(.secondary).padding(.vertical, 40)
+    private var title: String {
+        switch model.page {
+        case .home: "Twining"
+        case .settings: "Settings"
+        case .add: "Add a device"
+        case .me: "This Mac"
+        case .device(let id): hub.devices.first { $0.id == id }?.name ?? ""
         }
-    }
-
-    private static func qr(_ s: String) -> NSImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(s.utf8)
-        f.correctionLevel = "L"
-        guard let out = f.outputImage, let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
-        return NSImage(cgImage: cg, size: out.extent.size)
     }
 
     // MARK: Paired
 
     @ViewBuilder private var paired: some View {
-        Strands(twined: on && !hub.paused, apart: !on, bead: hub.moving.map { m in
+        Strands(twined: on && !hub.paused, apart: !on, bead: hub.moving.first.map { m in
             let p = Double(m.done) / Double(max(m.total, 1))
             return m.outgoing ? p : 1 - p
         } ?? bead)
         HStack {
             Text("Mac")
             Spacer()
-            Text(hub.peer?.name ?? "Phone").lineLimit(1)
+            Text(many ? "\(hub.devices.count) devices" : hub.devices[0].name).lineLimit(1)
         }
         .font(.system(size: 12, weight: .medium))
-        Text(!on ? "Can't find your phone" : hub.paused ? "Paused" : "Connected").fontWeight(.semibold).padding(.top, 4)
+        Text(status).fontWeight(.semibold).padding(.top, 4)
         if let hint {
             Text(hint).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         VStack(spacing: 10) {
-            if let m = hub.moving { moving(m) } else if let i = hub.last { last(i) }
-            if !model.large.isEmpty, on, !hub.paused { large }
-            if on, !hub.paused { drop }
+            if many, model.large.isEmpty || !model.asks { list }
+            if !model.large.isEmpty, model.canDrop { if model.asks { picker } else { large } }
+            ForEach(hub.moving) { moving($0) }
+            if hub.moving.isEmpty, let i = hub.last { last(i) }
+            if model.canDrop, model.large.isEmpty { drop }
         }
         .padding(.top, 12)
     }
 
+    private var many: Bool { hub.devices.count > 1 }
+
+    private var status: String {
+        let there = hub.devices.count(where: \.connected)
+        if !on { return many ? "Can't find your devices" : "Can't find \(hub.devices[0].name)" }
+        if hub.paused { return "Paused" }
+        if !many, hub.devices[0].paused { return "Paused on \(hub.devices[0].name)" }
+        return there < hub.devices.count ? "Connected to \(there) of \(hub.devices.count)" : "Connected"
+    }
+
     private var hint: String? {
         if let n = hub.notice { return n }
-        if !on { return "Check both are on the same Wi-Fi. Twining reconnects by itself." }
+        if !on { return "Check they're on the same Wi-Fi. Twining reconnects by itself." }
         return hub.paused ? "Nothing is being shared." : nil
     }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(hub.devices) { d in
+                if d.id != hub.devices.first?.id { Divider() }
+                Button { model.page = .device(d.id) } label: { DeviceRow(device: d) }.buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(.background.opacity(0.65), in: .rect(cornerRadius: 13))
+    }
+
+    private var picker: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Send to").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(waiting).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
+                }
+                Spacer()
+                Button { model.keepLarge() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+                    .buttonStyle(Round()).accessibilityLabel("Don't send")
+            }
+            .padding(.bottom, 6)
+            ForEach(hub.devices) { d in
+                let able = d.connected && !d.paused, ticked = able && model.chosen.contains(d.id)
+                Button { model.chosen.formSymmetricDifference([d.id]) } label: {
+                    DeviceRow(device: d, ticked: ticked)
+                }
+                .buttonStyle(.plain).disabled(!able).opacity(able ? 1 : 0.45)
+                .accessibilityAddTraits(ticked ? .isSelected : [])
+            }
+            let n = model.chosen.intersection(model.ready.map(\.id)).count
+            Button(n > 1 ? "Send to \(n) devices" : "Send") { model.sendLarge() }
+                .buttonStyle(Pill(wide: true)).disabled(n == 0).opacity(n == 0 ? 0.45 : 1).padding(.top, 8)
+        }
+        .padding(12)
+        .background(.background.opacity(0.65), in: .rect(cornerRadius: 13))
+    }
+
+    private var waiting: String { model.large.count == 1 ? model.large[0].lastPathComponent : "\(model.large.count) files" }
 
     private func last(_ i: Hub.Item) -> some View {
         TimelineView(.periodic(from: .now, by: 30)) { t in
@@ -115,8 +161,10 @@ struct Panel: View {
 
     private func moving(_ m: Hub.Moving) -> some View {
         let rate = m.rate > 0 ? ", \(short(Int64(m.rate)))/s" : ""
-        return Card(symbol: "doc", title: m.name, detail: "\(amount(m))\(rate)", progress: Double(m.done) / Double(max(m.total, 1))) {
-            Button { hub.cancelTransfer() } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
+        let device = hub.devices.first { $0.id == m.device }?.name ?? ""
+        let detail = many ? "\(m.outgoing ? "To" : "From") \(device), \(m.done * 100 / max(m.total, 1))%" : "\(amount(m))\(rate)"
+        return Card(symbol: "doc", title: m.name, detail: detail, progress: Double(m.done) / Double(max(m.total, 1))) {
+            Button { hub.cancelTransfer(m.id) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
                 .buttonStyle(Round()).accessibilityLabel("Cancel transfer")
         }
     }
@@ -132,8 +180,7 @@ struct Panel: View {
     }
 
     private var large: some View {
-        let n = model.large.count
-        return Card(symbol: "doc", title: n == 1 ? model.large[0].lastPathComponent : "\(n) files", detail: "Large, so not sent yet") {
+        Card(symbol: "doc", title: waiting, detail: "Large, so not sent yet") {
             Button("Send") { model.sendLarge() }.buttonStyle(Pill())
         }
     }
@@ -152,6 +199,18 @@ struct Panel: View {
     // MARK: Settings
 
     @ViewBuilder private var settings: some View {
+        VStack(spacing: 0) {
+            Button { model.page = .me } label: { DeviceRow(icon: hub.icon, name: hub.name, detail: "This Mac") }.buttonStyle(.plain)
+            ForEach(hub.devices) { d in
+                Divider()
+                Button { model.page = .device(d.id) } label: { DeviceRow(device: d) }.buttonStyle(.plain)
+            }
+            Divider()
+            Button { model.page = .add } label: { DeviceRow(icon: nil, name: "Add a device", detail: nil) }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .background(.background.opacity(0.65), in: .rect(cornerRadius: 13))
+        .padding(.top, 8)
         VStack(spacing: 0) {
             setting("Save files to") {
                 Menu(model.folder.lastPathComponent) {
@@ -181,15 +240,6 @@ struct Panel: View {
         .background(.background.opacity(0.65), in: .rect(cornerRadius: 13))
         .padding(.top, 8)
         HStack {
-            if let peer = hub.peer {
-                Button(sure ? "Click again to unpair" : "Unpair \(peer.name)") {
-                    if sure { sure = false; model.showSettings = false; hub.unpair() } else {
-                        sure = true
-                        Task { try? await Task.sleep(for: .seconds(3)); sure = false }
-                    }
-                }
-                .lineLimit(1).foregroundStyle(sure ? AnyShapeStyle(Theme.phone) : AnyShapeStyle(.primary))
-            }
             Spacer()
             Button("Quit Twining") { NSApp.terminate(nil) }
         }
@@ -248,7 +298,7 @@ private extension Hub.Item.Kind {
     var symbol: String { switch self { case .text: "textformat"; case .image: "photo"; case .file: "doc" } }
 }
 
-private struct Card<End: View>: View {
+struct Card<End: View>: View {
     var symbol: String, title: String, detail: String, progress: Double?
     @ViewBuilder var end: End
 
@@ -286,20 +336,21 @@ private struct Card<End: View>: View {
 private extension View {
     /// Liquid Glass where the system has it. For controls only: glass cards on a glass panel hurt legibility.
     @ViewBuilder func glass(_ tint: Color?, fallback: AnyShapeStyle, in shape: some Shape) -> some View {
-        if #available(macOS 26, *) { glassEffect(.regular.tint(tint).interactive(), in: shape) } else { background(fallback, in: shape) }
+        if #available(macOS 26, *), !Theme.flat { glassEffect(.regular.tint(tint).interactive(), in: shape) } else { background(fallback, in: shape) }
     }
 }
 
-private struct Round: ButtonStyle {
+struct Round: ButtonStyle {
     func makeBody(configuration c: Configuration) -> some View {
         c.label.frame(width: 32, height: 32).glass(nil, fallback: AnyShapeStyle(.quaternary), in: Circle()).contentShape(.circle)
             .scaleEffect(c.isPressed ? 0.94 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
     }
 }
 
-private struct Pill: ButtonStyle {
+struct Pill: ButtonStyle {
+    var wide = false
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.fontWeight(.semibold).foregroundStyle(.white).padding(.horizontal, 14).frame(height: 30)
+        c.label.fontWeight(.semibold).foregroundStyle(.white).padding(.horizontal, 14).frame(maxWidth: wide ? .infinity : nil).frame(height: 30)
             .glass(Theme.button, fallback: AnyShapeStyle(Theme.button), in: Capsule())
             .scaleEffect(c.isPressed ? 0.96 : 1).animation(.easeOut(duration: 0.1), value: c.isPressed)
     }

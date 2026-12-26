@@ -4,7 +4,7 @@
 
 <br>
 
-**A shared clipboard for your computer and Android phone.**
+**One clipboard for your computers, Android phones and tablets.**
 <br>
 Text, images and files travel straight between them over your own Wi-Fi. Encrypted, with no server and no account.
 
@@ -41,6 +41,15 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 **2. On your phone.** Download [**twining.apk**](https://github.com/parth-kp/twining/releases/latest/download/twining.apk), open it and allow the install when Android asks.
 
 **3. Pair them.** A 10-second intro plays on both, then your computer shows a code. Tap **Scan code** on your phone and point it at the screen. You only do this once.
+
+**4. Add the rest.** Pair as many phones, tablets, Macs and PCs as you like: [here's how](#add-more-devices).
+
+### Add more devices
+
+- **A phone or tablet:** on your computer, open **Settings → Add a device**, then scan the code with Twining on the phone. If that phone already has a computer, use **Settings → Add a computer** to scan.
+- **Another computer:** open **Settings → Add a device** on both. On one of them, pick the other from the list. If both show the same number, press **They match** on each.
+
+Every device needs Twining 1.3 or later for this. Phones share with each other through a computer they're both paired with.
 
 ### If macOS blocks the app
 
@@ -96,6 +105,20 @@ The two strands twine when you're connected, relax when you pause, and part when
 
 </td>
 </tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🔗 Copy once, paste anywhere
+Pair several devices and a copy reaches all of them, even when it has to pass through one to reach another. A device that was away for a few minutes catches up.
+
+</td>
+<td width="50%" valign="top">
+
+### 🎯 Files go where you choose
+With more than one device connected, Twining asks where a file should go. Tick one or several. You can give each device its own name and icon, so it's easy to tell them apart.
+
+</td>
+</tr>
 </table>
 
 ## 📸 Screenshots
@@ -127,11 +150,11 @@ The two strands twine when you're connected, relax when you pause, and part when
 ## 🔒 Your stuff stays yours
 
 - **It never leaves your network.** Everything goes straight from one device to the other over your own Wi-Fi.
-- **It's encrypted**, and only the phone you paired can connect.
-- **There's no account and no cloud.** Twining keeps no history of what you copy.
+- **It's encrypted**, and only devices you paired can connect.
+- **There's no account and no cloud.** Twining keeps no history of what you copy. Only the latest copy is held in memory, for 10 minutes at most, so a device that was away can catch up.
 - **Passwords are skipped** when your password manager marks them as private, as most do.
 - **Updates are checked.** Once a day Twining asks GitHub whether there's a new version. Nothing about you or your files is sent, and you can switch it off in Settings.
-- **Pause any time.** Anything you copy while paused is never sent.
+- **Pause any time.** Anything you copy while paused is never sent. Pausing only affects the device you pause.
 
 ## 💬 Questions
 
@@ -148,10 +171,10 @@ To Downloads, on both devices. You can pick another folder in Settings.
 On a Mac and a phone, Twining updates itself when you aren't using it. On Windows, click **Update** in Settings when a new version is ready. Your phone asks once for permission to install, and phones older than Android 12 ask every time. On a Samsung phone, [Auto Blocker](#if-your-samsung-phone-blocks-the-app) stops updates while it's on. If you have version 1.0, install this one by hand first.
 
 **How do I unpair?**
-Open Settings in the app and choose Unpair. If the other device is off or away, unpair on that one too.
+Open Settings in the app, choose the device, then Unpair. If the other device is off or away, unpair on that one too.
 
 **I copied a big file and it didn't send.**
-Files over 25 MB wait for you to click Send, so a large video never goes by accident.
+Open the Twining panel and it's waiting there. Files over 25 MB wait for you to click Send, so a large video never goes by accident. With several devices connected, every file waits until you choose where it goes.
 
 **Does it need the internet?**
 Not for sharing. That only needs Wi-Fi. Your phone goes online the first time you scan, to fetch its code scanner, and both apps check for updates once a day unless you switch that off.
@@ -159,5 +182,5 @@ Not for sharing. That only needs Wi-Fi. Your phone goes online the first time yo
 **Can I send a folder?**
 Not yet. Compress it to a zip first.
 
-**Can I pair more than one phone?**
-Not yet. It's one computer with one phone.
+**Can I pair two phones directly?**
+Not yet. Pair both with the same computer, and what you copy on one reaches the other while that computer is on. Files go to the devices you're paired with directly.

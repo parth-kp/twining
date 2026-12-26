@@ -64,7 +64,7 @@ enum Transfer {
         let fm = FileManager.default
         for f in (try? fm.contentsOfDirectory(at: partials, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
             let at = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            if let at, at < Date().addingTimeInterval(-86_400) { try? fm.removeItem(at: f) }
+            if f.pathExtension == "part", let at, at < Date().addingTimeInterval(-86_400) { try? fm.removeItem(at: f) }
         }
     }
 

@@ -1,10 +1,10 @@
 use crate::{gate::Gate, identity::{sha256_hex, Identity}};
 use mdns_sd::{ServiceDaemon, ServiceInfo};
-use rustls::client::danger::HandshakeSignatureValid;
+use rustls::client::{danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier}, Resumption};
 use rustls::crypto::{ring, verify_tls13_signature, CryptoProvider};
-use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, UnixTime};
+use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName, UnixTime};
 use rustls::server::{danger::{ClientCertVerified, ClientCertVerifier}, NoServerSessionStorage};
-use rustls::{CertificateError, DigitallySignedStruct, DistinguishedName, Error, ServerConfig, SignatureScheme};
+use rustls::{CertificateError, ClientConfig, DigitallySignedStruct, DistinguishedName, Error, ServerConfig, SignatureScheme};
 use std::{net::{Ipv4Addr, UdpSocket}, sync::Arc, time::Instant};
 
 #[derive(Debug)]
@@ -54,6 +54,47 @@ pub fn tls(id: &Identity, gate: Arc<Gate>) -> Result<Arc<ServerConfig>, Error> {
     Ok(Arc::new(c))
 }
 
+/// Accepts the one certificate it was made for, or any when pairing, where people compare digits instead.
+#[derive(Debug)]
+struct Expected {
+    fingerprint: Option<String>,
+    provider: Arc<CryptoProvider>,
+}
+
+impl ServerCertVerifier for Expected {
+    fn verify_server_cert(&self, leaf: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, Error> {
+        match &self.fingerprint {
+            Some(f) if *f != sha256_hex(leaf) => Err(Error::InvalidCertificate(CertificateError::ApplicationVerificationFailure)),
+            _ => Ok(ServerCertVerified::assertion()),
+        }
+    }
+
+    fn verify_tls12_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
+        Err(Error::General("TLS 1.3 only".into()))
+    }
+
+    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
+        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.provider.signature_verification_algorithms.supported_schemes()
+    }
+}
+
+#[allow(deprecated)]
+pub fn client(id: &Identity, fingerprint: Option<String>) -> Result<Arc<ClientConfig>, Error> {
+    let provider = Arc::new(ring::default_provider());
+    let mut c = ClientConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Expected { fingerprint, provider }))
+        .with_client_auth_cert(vec![CertificateDer::from(id.cert.clone())], PrivatePkcs8KeyDer::from(id.key.clone()).into())?;
+    // Resuming would skip the certificate check.
+    c.resumption = Resumption::disabled();
+    Ok(Arc::new(c))
+}
+
 const VIRTUAL: [&str; 10] = ["vethernet", "wsl", "hyper-v", "virtualbox", "vmware", "docker", "tailscale", "zerotier", "bridge", "utun"];
 
 /// Best guess first: the phone tries these in order and remembers four.
@@ -69,12 +110,20 @@ pub fn hosts() -> Vec<String> {
     all.into_iter().take(4).map(|(_, _, ip)| ip.to_string()).collect()
 }
 
-pub fn advertise(name: &str, port: u16) -> Option<ServiceDaemon> {
-    let d = ServiceDaemon::new().ok()?;
+pub const SERVICE: &str = "_twining._tcp.local.";
+
+/// The start of the fingerprint, enough to tell computers apart.
+pub fn short(fingerprint: &str) -> &str {
+    fingerprint.get(..16).unwrap_or(fingerprint)
+}
+
+/// Returns the full name, needed to withdraw it.
+pub fn advertise(d: &ServiceDaemon, name: &str, port: u16, fingerprint: &str) -> Option<String> {
     let host = format!("twining-{:08x}.local.", rand::random::<u32>());
-    let info = ServiceInfo::new("_twining._tcp.local.", name, &host, "", port, None).ok()?.enable_addr_auto();
+    let info = ServiceInfo::new(SERVICE, name, &host, "", port, &[("id", short(fingerprint))][..]).ok()?.enable_addr_auto();
+    let full = info.get_fullname().to_string();
     d.register(info).ok()?;
-    Some(d)
+    Some(full)
 }
 
 pub fn pair_link(hosts: &[String], port: u16, fingerprint: &str, secret: &str, name: &str) -> String {

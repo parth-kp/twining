@@ -15,6 +15,13 @@ public enum SafeName {
         return ext.isEmpty ? stem : "\(stem).\(ext)"
     }
 
+    /// Device names travel over Bonjour, which allows 63 bytes.
+    public static func device(_ raw: String) -> String {
+        var s = String(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }).trimmingCharacters(in: .whitespaces)
+        while s.utf8.count > 63 { s.removeLast() }
+        return s
+    }
+
     public static func free(_ name: String, in dir: URL) -> URL {
         let stem = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
         var url = dir.appendingPathComponent(name), n = 2

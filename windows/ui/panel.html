@@ -4,7 +4,7 @@
 :root{color-scheme:light dark;--ink:light-dark(#10143a,#f1f3ff);--soft:light-dark(#4c5174,#b4badd);--pc:light-dark(#2746e8,#8ea2ff);--phone:light-dark(#f0522b,#ff8a68);
 --glass:light-dark(#f7f8ffc4,#171b3dc4);--card:light-dark(#ffffffc2,#2a2f58b8);--line:light-dark(#10143a1a,#ffffff1f);--btn:#2746e8}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;background:transparent;overflow:hidden;user-select:none;cursor:default}
+html,body{margin:0;background:transparent;overflow:hidden auto;scrollbar-width:none;user-select:none;cursor:default}
 body{color:var(--ink);font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 main{background:var(--glass);padding:14px 16px 12px}
 header,footer,.ends{display:flex;justify-content:space-between;align-items:center}
@@ -34,24 +34,37 @@ footer{margin-top:14px;font-size:12px}footer button{min-height:28px;padding:0 6p
 .flat{background:var(--line);border-radius:6px;height:28px;padding:0 10px;flex:none}.flat:hover{background:light-dark(#10143a2b,#ffffff33)}
 .row i{flex:none;width:36px;height:20px;border-radius:10px;border:1px solid var(--soft);padding:3px;transition:background .2s}.row i::after{content:"";display:block;width:12px;height:12px;border-radius:50%;background:var(--soft);transition:transform .2s}
 [aria-checked=true] i{background:var(--btn);border-color:var(--btn)}[aria-checked=true] i::after{background:#fff;transform:translateX(16px)}
+#devs,.dev{display:grid}#devs{margin-top:10px}.dev{grid-template-columns:24px 1fr auto;gap:10px;align-items:center;width:100%;min-height:38px;text-align:left;border-radius:8px;padding:0 6px;margin:0 -6px;width:calc(100% + 12px)}button.dev:hover{background:var(--line)}button.dev:active{transform:none}
+.dev svg{width:20px;height:20px;color:var(--pc)}.dev .t{font-weight:500}.dev .d{max-width:110px}.away svg,.away .t{opacity:.55}.dev:disabled{opacity:.5}
+.dev u{width:20px;height:20px;border-radius:5px;border:1.5px solid var(--soft);display:grid;place-items:center;text-decoration:none}.dev u svg{width:14px;height:14px;stroke-width:2.6;color:#fff;opacity:0}[aria-checked=true] u{background:var(--btn);border-color:var(--btn)}[aria-checked=true] u svg{opacity:1}
+.box{background:var(--card);border-radius:10px;padding:10px 12px;margin-top:10px}.box .head{font-weight:600}.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}.pill:disabled{opacity:.45}
+h2{font-size:12px;font-weight:600;margin:12px 0 2px}.rows .dev{min-height:46px;margin:0;width:100%;padding:0;border-radius:0}.rows .dev+.dev{border-top:1px solid var(--line)}.rows button.dev:hover{background:none}.rows button.dev:hover .t{text-decoration:underline}
+.warn{color:var(--phone)}input{font:inherit;color:inherit;width:100%;height:32px;border:1px solid var(--soft);border-radius:6px;background:var(--card);padding:0 9px;user-select:text;cursor:text}.type{display:flex;gap:8px}
+#icons{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}#icons button{height:42px;border-radius:8px;background:var(--card);display:grid;place-items:center}#icons button:hover{background:var(--line)}#icons svg{width:22px;height:22px}#icons [aria-checked=true]{background:var(--btn);color:#fff}
+#digits{font-size:38px;font-weight:600;letter-spacing:.04em;text-align:center;margin:14px 0 4px;font-variant-numeric:tabular-nums}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.two button{height:36px;border-radius:18px}
 .sure{color:var(--phone)}[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(prefers-contrast:more){main{background:light-dark(#fff,#0c1030)}}
 </style></head><body><main id="m">
 <header><button class="round" id="back" aria-label="Back"><svg viewBox="0 0 16 16"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg></button><h1 id="h">Twining</h1><button class="round" id="pause"><svg viewBox="0 0 16 16"><path id="pp"/></svg></button><button class="round" id="gear" aria-label="Settings"><svg viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="2"/><circle cx="6" cy="11" r="2"/></svg></button></header>
-<section id="unpaired" hidden><div id="qr" role="img" aria-label="Pairing code"></div>
-<p id="status">Scan with Twining on your phone</p><p class="hint" id="uhint"></p></section>
+<section id="add" hidden><div id="scan"><div id="qr" role="img" aria-label="Pairing code"></div>
+<p id="status">Scan with Twining on your phone</p><p class="hint" id="uhint"></p>
+<h2>Or pick a computer nearby</h2><p class="hint" id="none">On the other computer, open Twining, then “Add a device”.</p><div class="rows" id="near"></div>
+<h2><label for="address">Can’t see it? Type its address</label></h2><form class="type" id="dial"><input id="address" autocomplete="off" spellcheck="false" placeholder="192.168.1.20"><button class="flat" style="height:32px">Connect</button></form><p class="hint" id="own"></p></div>
+<div id="match" hidden><p id="ask"></p><div id="digits" role="status"></div><p class="hint" id="mhint"></p><div class="two"><button class="flat" id="no">They don’t</button><button class="pill" id="yes">They match</button></div></div></section>
 <section id="paired" hidden><svg id="strands" viewBox="0 0 288 56" aria-hidden="true"><g id="g"></g><circle id="bead" r="9.5" cy="28" fill="var(--phone)" stroke="light-dark(#fff,#171b3d)" stroke-width="3" hidden/></svg>
-<div class="ends"><span>PC</span><span id="peer"></span></div><p id="state" role="status"></p><p class="hint" id="hint"></p>
-<div id="list"><div class="card" id="item"><span class="pic"><svg viewBox="0 0 24 24"><path id="ic"/></svg></span><div><div class="t" id="t"></div><div class="d" id="d"></div><div class="bar" id="bar"><i id="fill"></i></div></div>
-<button class="pill" id="show">Show</button><svg class="ok" id="ok" viewBox="0 0 18 18"><path d="M3 9.5l4 4 8-9"/></svg><button class="round" id="cancel" aria-label="Cancel transfer"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
-<div class="card" id="large"><span class="pic"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg></span><div><div class="t" id="lt"></div><div class="d">Large, so not sent yet</div></div><button class="pill" id="send">Send</button></div>
+<div class="ends"><span id="mine">PC</span><span id="peer"></span></div><p id="state" role="status"></p><p class="hint" id="hint"></p>
+<div id="devs"></div>
+<div id="list"><div id="moves" style="display:contents"></div><div class="card" id="item"><span class="pic"><svg viewBox="0 0 24 24"><path id="ic"/></svg></span><div><div class="t" id="t"></div><div class="d" id="d"></div></div>
+<button class="pill" id="show">Show</button><svg class="ok" id="ok" viewBox="0 0 18 18"><path d="M3 9.5l4 4 8-9"/></svg></div>
+<div class="box" id="pick" style="margin:0"><div class="t head" id="pt"></div><div class="d" id="pd"></div><div id="to" role="group" aria-label="Devices"></div><div class="acts"><button class="flat" id="drop_pick">Cancel</button><button class="pill" id="send">Send</button></div></div>
 <div id="drop">Drop files to send</div></div></section>
-<section id="settings" hidden><div class="rows">
+<section id="settings" hidden><div class="rows" id="all"></div><div class="rows">
 <div class="row"><div><div>Save files to</div><div class="d" id="folder"></div></div><button class="flat" id="reset">Downloads</button><button class="flat" id="choose">Change</button></div>
 <button class="row" id="copy" role="switch"><div><div>Copy received files</div><div class="d">So you can paste them straight away</div></div><i></i></button>
 <button class="row" id="login" role="switch"><div>Start with Windows</div><i></i></button>
 <button class="row" id="updates" role="switch"><div>Check for updates</div><i></i></button>
 <div class="row"><div><div id="version"></div><div class="d wrap" id="ustate"></div></div><button class="flat" id="check">Check</button><button class="pill" id="update">Update</button></div></div>
-<footer><button id="end"></button><button id="quit">Quit Twining</button></footer></section>
+<footer><span></span><button id="quit">Quit Twining</button></footer></section>
+<section id="edit" hidden><h2><label for="name">Name</label></h2><input id="name" maxlength="63" autocomplete="off" spellcheck="false"><div id="icons" role="radiogroup" aria-label="Icon"></div><p class="hint" id="ehint" style="margin-top:10px"></p><footer id="ef"><button id="end"></button></footer></section>
 </main><script src="panel.js"></script></body></html>
