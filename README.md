@@ -85,22 +85,29 @@ The two strands twine when you're connected, relax when you pause, and part when
 
 ## 📸 Screenshots
 
+### On your phone
+
 <table>
 <tr>
-<td width="50%" align="center"><img src="docs/screenshots/mac-pairing.png" alt="Mac panel with a pairing code" width="380"><br><sub><b>Pair:</b> the code works once and expires after 2 minutes</sub></td>
-<td width="50%" align="center"><img src="docs/screenshots/mac-connected.png" alt="Mac panel, connected to a phone" width="380"><br><sub><b>Connected:</b> text copied on the Mac, already on the phone</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-intro.png" alt="Phone showing the Twining intro, with two threads twined together" width="100%"><br><sub><b>Hello:</b> a 10-second intro, with music</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-received.png" alt="Phone with the address copied on the Mac in its clipboard" width="100%"><br><sub><b>Received:</b> an address copied on the Mac, ready to paste</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-tile.png" alt="Android Quick Settings with a Send to Mac tile" width="100%"><br><sub><b>One tap:</b> Send to Mac, from Quick Settings</sub></td>
 </tr>
 <tr>
-<td width="50%" align="center"><img src="docs/screenshots/phone-connected.png" alt="Phone with the address copied on the Mac in its clipboard" width="260"><br><sub><b>Received:</b> Android's own clipboard bubble shows the address copied on the Mac</sub></td>
-<td width="50%" align="center"><img src="docs/screenshots/phone-dark.png" alt="Phone app in dark mode after receiving a file" width="260"><br><sub><b>Dark:</b> a file from the Mac, saved to Downloads</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-sending.png" alt="Phone sending a 315 MB video to the Mac" width="100%"><br><sub><b>Sending:</b> a big video, with live progress</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-notification.png" alt="Android notification saying Boarding pass.pdf was received" width="100%"><br><sub><b>Files:</b> saved to Downloads, with Open and Share</sub></td>
+<td width="33%" align="center" valign="top"><img src="docs/screenshots/phone-dark.png" alt="Phone app in dark mode after receiving a file" width="100%"><br><sub><b>Dark:</b> follows your phone's theme</sub></td>
 </tr>
 </table>
 
-<div align="center">
-<img src="docs/screenshots/phone-notification.png" alt="Android notification: Boarding pass.pdf received" width="520">
-<br>
-<sub>Files arrive with Open and Share, even when you're using another app.</sub>
-</div>
+### On your Mac
+
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/mac-pairing.png" alt="Mac panel with a pairing code" width="100%"><br><sub><b>Pair:</b> the code works once and expires after 2 minutes</sub></td>
+<td width="50%" align="center" valign="top"><img src="docs/screenshots/mac-connected.png" alt="Mac panel, connected to a phone" width="100%"><br><sub><b>Connected:</b> text copied on the Mac, already on the phone</sub></td>
+</tr>
+</table>
 
 ## 🔒 Your stuff stays yours
 
