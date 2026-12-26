@@ -75,6 +75,10 @@ The phone retries after 1, 2, 5, 10, 30, 60 and then every 300 seconds. It tries
 - The phone's key is in the Android keystore. The Mac's is in a file only your user account can read, because the keychain would ask for your password after every update of an app without a developer certificate.
 - Twining can only skip secrets that apps mark as secret. Most password managers do. Use Pause for anything else.
 
+**Updates**
+
+Each release has an `update.json` that names the newest version of each app with its SHA-256. The Mac app only trusts it when it is signed with the Ed25519 key whose public half is in [Updater.swift](../mac/Sources/Twining/Updater.swift), then checks the download against the hash. On Android the system refuses any APK signed with another key.
+
 ## Measured
 
 | | Result | Target |
@@ -132,6 +136,21 @@ Back up the keystore. Android won't install an update signed with a different ke
 
 </details>
 
+<details>
+<summary><b>Making a release</b></summary>
+
+`$KEYS` is a private folder with `update-key.txt`, `mac-signing.p12` and `mac-signing-password.txt`. Losing the first means installed Mac apps can no longer update themselves. Losing the certificate means macOS asks for permissions again after an update.
+
+1. Raise the version and build number in `build-dmg.sh` and `app/build.gradle.kts`.
+2. Build both, with `TWINING_KEYS="$KEYS" mac/scripts/build-dmg.sh` for the Mac.
+3. Sign the update file, then upload all three files to the release.
+
+```bash
+swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.1.0 dist/Twining.dmg 1.1.0 3 dist/twining.apk 1.1 2 dist/update.json
+```
+
+</details>
+
 ```bash
 cd mac && swift build && swift test
 cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/TwiningPeer
@@ -139,11 +158,11 @@ cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/Twi
 
 | Tests | | What they cover |
 |---|---:|---|
-| Mac unit | 8 | Frames and limits, pairing rules, file names, key storage |
+| Mac unit | 9 | Frames and limits, pairing rules, file names, key storage, update signatures |
 | Android unit | 3 | Pairing codes, file names |
 | Interop | 8 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause |
 | Onboarding | 2 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
-| Live | 1 | The real Mac app and a real APK: scan, copy, files, pause, disconnect and catch up |
+| Live | 1 | The real Mac app and a real APK: scan, copy, picking a photo on the phone, files, pause, disconnect and catch up |
 
 The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).
 
