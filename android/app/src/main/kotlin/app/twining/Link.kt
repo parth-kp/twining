@@ -11,23 +11,28 @@ import androidx.compose.runtime.setValue
 import app.twining.core.Clip
 import app.twining.core.DeniedException
 import app.twining.core.Dialer
+import app.twining.core.Gate
+import app.twining.core.Listener
 import app.twining.core.Mac
 import app.twining.core.Me
 import app.twining.core.PairLink
 import app.twining.core.Share
 import app.twining.core.Source
+import app.twining.core.Visitor
 import app.twining.core.copies
 import app.twining.core.shortName
 import org.json.JSONArray
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 enum class Status { UNPAIRED, SEARCHING, CONNECTED }
 
-/** [paused] is that device's own pause, not ours. */
-data class Device(val id: String, val name: String, val icon: String, val connected: Boolean, val paused: Boolean) {
+/** [paused] is that device's own pause, not ours. [dials] is false if it connects to us, so only it can start again. */
+data class Device(val id: String, val name: String, val icon: String, val connected: Boolean, val paused: Boolean, val dials: Boolean = true) {
     val ready get() = connected && !paused
 }
 
@@ -41,17 +46,23 @@ data class State(
     val last: Item? = null,
     val moving: List<Moving> = emptyList(),
     val notice: String? = null,
+    /** What another phone scans to pair with this one, while that screen is open. */
+    val code: String? = null,
+    /** There is no Wi-Fi or hotspot to show a code for. */
+    val offline: Boolean = false,
+    /** Goes up each time a device is paired. */
+    val pairings: Int = 0,
 ) {
     val online get() = devices.count { it.connected }
     val status get() = if (devices.isEmpty()) Status.UNPAIRED else if (online > 0) Status.CONNECTED else Status.SEARCHING
 
-    /** The paired computer, or how many there are. */
-    val names get() = devices.singleOrNull()?.name ?: "${devices.size} computers"
-    val connectedNames get() = devices.filter { it.connected }.let { it.singleOrNull()?.name ?: "${it.size} computers" }
+    /** The paired device, or how many there are. */
+    val names get() = devices.singleOrNull()?.name ?: "${devices.size} devices"
+    val connectedNames get() = devices.filter { it.connected }.let { it.singleOrNull()?.name ?: "${it.size} devices" }
 }
 
-/** Owns the paired computers. UI, service and entry points all go through this. */
-class Link(private val context: Context) {
+/** Owns the paired devices. UI, service and entry points all go through this. */
+class Link(private val context: Context) : Listener.Events {
     private val main = Handler(Looper.getMainLooper())
     private val store = context.getSharedPreferences("link", Context.MODE_PRIVATE)
     private val settings = Prefs(context)
@@ -62,6 +73,16 @@ class Link(private val context: Context) {
     private val sending = Executors.newCachedThreadPool()
     private val discovery = Discovery(context) { id, host, port -> lines.forEach { it.found(id, host, port) } }
     @Volatile private var running = false
+
+    // Pairing and listening start and stop here, one at a time.
+    private val door = Executors.newSingleThreadScheduledExecutor()
+    private val announcer = Announcer(context)
+    private val gate = Gate(clock = SystemClock::elapsedRealtime)
+    private val listener by lazy { Listener(Keys.managers(), gate, SystemClock::elapsedRealtime, { settings.me }, this) }
+    @Volatile private var showing = false
+    private var codeFor: List<String> = emptyList()
+    private var codeAt = 0L
+    private var again: ScheduledFuture<*>? = null
 
     val dialer by lazy { Dialer(Keys.managers(), SystemClock::elapsedRealtime) { settings.me } }
 
@@ -77,6 +98,7 @@ class Link(private val context: Context) {
         set(v) {
             field = v
             leftAt = SystemClock.elapsedRealtime()
+            attend()
         }
     private var leftAt = -REST
 
@@ -91,6 +113,7 @@ class Link(private val context: Context) {
 
     init {
         load().mapTo(lines) { Line(this, share, it) }
+        lines.filter { !it.mac.dials }.forEach { gate.pin(it.id) }
         if (settings.paused && paired) share.pause(true)
         state = snapshot(state)
         inbox.onCopied = share::touched
@@ -113,15 +136,17 @@ class Link(private val context: Context) {
 
     fun pair(code: PairLink, done: (Boolean) -> Unit) {
         thread(name = "twining-pair") {
+            if (code.mac.fingerprint == Keys.id) {
+                notice("That's this ${settings.me.kind}'s own code. Scan the one on your other device.")
+                return@thread main.post { done(false) }.let { }
+            }
             var denied = false
             for (h in code.mac.hosts) {
                 try {
                     val o = dialer.open(code.mac, h, code.mac.port, "clip", secret = code.secret)
                     o.conn.close()
                     main.post {
-                        add(code.mac.copy(name = o.name, icon = o.icon, v = o.conn.v, hosts = listOf(h) + (code.mac.hosts - h)))
-                        notice(null)
-                        LinkService.start(context)
+                        joined(code.mac.copy(name = o.name, icon = o.icon, v = o.conn.v, hosts = listOf(h) + (code.mac.hosts - h)))
                         done(true)
                     }
                     return@thread
@@ -131,23 +156,90 @@ class Link(private val context: Context) {
                     android.util.Log.i("Twining", "pairing via $h failed: $e")
                 }
             }
-            notice(if (denied) "That code has expired. Reopen Twining on your computer for a new one." else "Can't reach that computer. Check both are on the same Wi-Fi, then scan again.")
+            notice(if (denied) "That code has expired. Show a new one and scan again." else "Can't reach that device. Check both are on the same Wi-Fi, then scan again.")
             main.post { done(false) }
         }
     }
 
-    private fun add(m: Mac) {
+    private fun joined(m: Mac) {
+        add(m)
+        main.post {
+            update { it.copy(notice = null, pairings = it.pairings + 1) }
+            runCatching { LinkService.start(context) }
+        }
+    }
+
+    private fun add(m: Mac) = synchronized(store) {
         val known = lines.find { it.id == m.fingerprint }
-        if (known != null) {
-            save(known, m.copy(label = known.mac.label, ownIcon = known.mac.ownIcon))
+        val new = m.copy(label = known?.mac?.label, ownIcon = known?.mac?.ownIcon)
+        if (m.dials) gate.forget(m.fingerprint) else gate.pin(m.fingerprint)
+        if (known != null && known.mac.dials == m.dials) {
+            save(known, new)
             known.poke()
         } else {
-            val line = Line(this, share, m)
+            // Which side connects has changed, so nothing of the old line can be kept.
+            if (known != null) { lines.remove(known); known.forget(tell = false, replaced = true) }
+            val line = Line(this, share, new)
             lines += line
             store()
             if (running) line.start()
         }
     }
+
+    // Being found by other phones
+
+    /** Called when the screen with this phone's code opens and closes. */
+    fun showCode(on: Boolean) {
+        showing = on
+        if (on) notice(null)
+        attend()
+    }
+
+    /** Listens only while another phone may need to connect. */
+    private fun attend() = door.execute(::settle).let { }
+
+    private fun settle() = runCatching {
+        val visible = showing && watched
+        val expected = (running || watched) && lines.any { !it.mac.dials }
+        if (visible || expected) {
+            listener.start()
+            announcer.on(settings.me.name, listener.port ?: return@runCatching, Keys.id, watched)
+        } else {
+            listener.stop()
+            announcer.off()
+        }
+        if (visible) {
+            val now = SystemClock.elapsedRealtime()
+            val hosts = Announcer.addresses()
+            if (hosts != codeFor || now - codeAt > Gate.LIFETIME - 10_000 || !gate.isOpen) {
+                codeFor = hosts
+                codeAt = now
+                val code = if (hosts.isEmpty()) null.also { gate.close() } else PairLink.make(hosts, listener.port!!, Keys.id, gate.open(), settings.me.name)
+                update { it.copy(code = code, offline = hosts.isEmpty()) }
+            }
+            again?.cancel(false)
+            again = door.schedule(::settle, 2, TimeUnit.SECONDS)
+        } else if (codeAt != 0L) {
+            gate.close()
+            codeAt = 0
+            codeFor = emptyList()
+            update { it.copy(code = null, offline = false) }
+        }
+    }.onFailure { android.util.Log.w("Twining", "can't listen: $it") }.let { }
+
+    override fun meet(v: Visitor): Boolean {
+        if (v.paired) {
+            joined(Mac(v.name, v.fingerprint, emptyList(), 0, v.icon, v.v, dials = false))
+            return true
+        }
+        val line = lines.find { it.id == v.fingerprint && !it.mac.dials } ?: return false
+        save(line, line.mac.copy(name = v.name, icon = v.icon ?: line.mac.icon, v = v.v))
+        return true
+    }
+
+    override fun serve(v: Visitor) { lines.find { it.id == v.fingerprint && !it.mac.dials }?.serve(v) }
+
+    override fun outdated() = notice("Update Twining on the other phone, then scan again.")
 
     fun unpair(id: String) = lines.find { it.id == id }?.let { forget(it, null) }.let { }
 
@@ -155,10 +247,12 @@ class Link(private val context: Context) {
     fun forget(line: Line, why: String?) {
         main.post {
             if (!lines.remove(line)) return@post
+            gate.forget(line.id)
             line.forget(tell = why == null)
             if (lines.isEmpty()) { share.pause(false); settings.paused = false }
             store()
             update { it.copy(notice = why, last = if (lines.isEmpty()) null else it.last) }
+            attend()
         }
     }
 
@@ -167,6 +261,7 @@ class Link(private val context: Context) {
     fun run() {
         running = true
         lines.forEach(Line::start)
+        attend()
         search()
     }
 
@@ -174,17 +269,19 @@ class Link(private val context: Context) {
         running = false
         lines.forEach(Line::stop)
         discovery.stop()
+        attend()
     }
 
     fun poke() {
         lines.forEach(Line::poke)
+        attend()
         search()
     }
 
-    fun search() { if (running && lines.any { !it.connected }) discovery.look() }
+    fun search() { if (running && lines.any { it.mac.dials && !it.connected }) discovery.look() }
 
     fun connected() {
-        if (lines.all { it.connected }) discovery.stop()
+        if (lines.all { it.connected || !it.mac.dials }) discovery.stop()
         notice(null)
     }
 
@@ -223,7 +320,7 @@ class Link(private val context: Context) {
         if (!on) lines.forEach(Line::resumed)
     }
 
-    /** Sends to every connected computer. [done] gets how many confirmed it. */
+    /** Sends to every connected device. [done] gets how many confirmed it. */
     fun send(clip: Clip, done: (Int) -> Unit) {
         val problem = blocked()
         if (problem != null) {
@@ -250,12 +347,13 @@ class Link(private val context: Context) {
 
     fun blocked(): String? = lines.map { it.device }.let { all ->
         when {
-            all.isEmpty() -> "Pair with a computer first."
+            all.isEmpty() -> "Pair with a device first."
             paused -> "Sharing is paused."
             all.any { it.ready } -> null
-            all.any { it.connected } -> all.filter { it.connected }.let { if (it.size == 1) "${it[0].name} is paused." else "Your computers are paused." }
+            all.any { it.connected } -> all.filter { it.connected }.let { if (it.size == 1) "${it[0].name} is paused." else "Your devices are paused." }
+            all.size == 1 && !all[0].dials -> "Can't find ${all[0].name}. Open Twining on it."
             all.size == 1 -> "Can't find ${all[0].name}. Check both are on the same Wi-Fi."
-            else -> "Can't find your computers. Check they are on the same Wi-Fi."
+            else -> "Can't find your devices. Check they are on the same Wi-Fi."
         }
     }
 
@@ -269,10 +367,11 @@ class Link(private val context: Context) {
         if (icon != null) settings.icon = icon
         val (n, i) = settings.me
         lines.forEach { it.renamed(n, i) }
+        attend()
         refresh()
     }
 
-    /** How a computer looks on this phone only. A blank name goes back to its own. */
+    /** How a device looks on this phone only. A blank name goes back to its own. */
     fun label(id: String, name: String?, icon: String?) {
         val line = lines.find { it.id == id } ?: return
         val m = line.mac

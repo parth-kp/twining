@@ -140,7 +140,7 @@ internal fun ColumnScope.DevicePage(device: Device?, state: State, act: Actions)
     }
 }
 
-/** Asks which computers a file goes to. Nothing is sent until Send is tapped. */
+/** Asks which devices a file goes to. Nothing is sent until Send is tapped. */
 @Composable
 fun SendTo(file: String, devices: List<Device>, last: Set<String>, close: () -> Unit, send: (Set<String>) -> Unit) {
     var ticked by rememberSaveable { mutableStateOf(devices.filter { it.id in last && it.ready }.map { it.id }) }

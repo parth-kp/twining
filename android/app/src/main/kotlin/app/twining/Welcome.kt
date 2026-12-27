@@ -146,7 +146,7 @@ class Show(context: Context) {
         Phase.FILM -> cues.firstOrNull { t in it.from..it.to }?.let { Words(it.text, null, t - it.from, ease((it.to - t) / .22f)) }
         Phase.PAIR -> Words("Now, yours.", state.notice ?: "Open Twining on your computer, then scan the code it shows.", since - .4f, 1f)
         Phase.JOIN -> Words("Connected.", "${state.names} and your ${if (state.me.icon == "tablet") "tablet" else "phone"} are tied together.", since, 1f)
-        Phase.DONE -> Words("Try it.", if (sentAt < 0) "Copy anything on your computer, then paste it here." else "That’s all there is to it.", since, 1f)
+        Phase.DONE -> Words("Try it.", if (sentAt < 0) if (state.devices.any { it.icon == "phone" || it.icon == "tablet" }) "Copy anything on the other one, tap Send clipboard there, then paste it here." else "Copy anything on your computer, then paste it here." else "That’s all there is to it.", since, 1f)
     }
 
     fun drag(from: Offset, to: Offset, size: Size) {
@@ -388,7 +388,7 @@ class Sound(context: Context) {
 }
 
 @Composable
-fun Welcome(show: Show, state: State, busy: Boolean, scan: () -> Unit, watched: () -> Unit, finish: () -> Unit) {
+fun Welcome(show: Show, state: State, busy: Boolean, scan: () -> Unit, watched: () -> Unit, phones: () -> Unit, finish: () -> Unit) {
     val latest by rememberUpdatedState(state)
     var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(show) {
@@ -423,7 +423,10 @@ fun Welcome(show: Show, state: State, busy: Boolean, scan: () -> Unit, watched: 
             show.words(state)?.let { Title(it) }
             Spacer(Modifier.weight(1f))
             when (show.phase) {
-                Show.Phase.PAIR -> Pill(if (busy) "Pairing…" else "Scan code", !busy, scan)
+                Show.Phase.PAIR -> {
+                    Pill(if (busy) "Pairing…" else "Scan code", !busy, scan)
+                    Quiet("Pair with another phone", phones)
+                }
                 Show.Phase.DONE -> Pill("Start using Twining", true, finish)
                 else -> {}
             }

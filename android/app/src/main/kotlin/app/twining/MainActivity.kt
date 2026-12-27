@@ -14,8 +14,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import app.twining.core.PairLink
 import com.google.android.gms.common.moduleinstall.ModuleInstall
@@ -31,6 +33,7 @@ class MainActivity : ComponentActivity() {
     private val prefs by lazy { Prefs(this) }
     private val updater get() = (application as App).updater
     private var autoUpdate by mutableStateOf(true)
+    private var first: String? = null
     private var tip by mutableStateOf<Tip?>(null)
     private var folder by mutableStateOf<String?>(null)
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) startActivity(SendActivity.files(this, it)) }
@@ -56,15 +59,17 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             show?.let {
-                Welcome(it, link.state, busy, ::scan, watched = { seen.edit().putBoolean("welcomed", true).apply() }) {
+                fun leave() {
                     it.sound.release()
                     show = null
                     enableEdgeToEdge()
                 }
+                Welcome(it, link.state, busy, ::scan, watched = { seen.edit().putBoolean("welcomed", true).apply() }, phones = { first = ADD; leave() }, finish = ::leave)
             } ?: Screen(
                 link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, tip),
                 Actions(
                     scan = ::scan,
+                    show = link::showCode,
                     pause = { link.setPaused(!link.paused) },
                     send = { startActivity(SendActivity.clipboard(this)); teach() },
                     files = { runCatching { pickFiles.launch(arrayOf("*/*")) } },
@@ -80,7 +85,10 @@ class MainActivity : ComponentActivity() {
                     tile = if (Build.VERSION.SDK_INT >= 33) ::addTile else null,
                     closeTip = ::closeTip,
                 ),
+                first,
             )
+            val before = remember { link.state.pairings }
+            LaunchedEffect(link.state.pairings) { if (link.state.pairings != before && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
         opened(intent)
     }
@@ -140,12 +148,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pair(text: String) {
-        val code = PairLink.parse(text) ?: return link.notice("That isn't a Twining code. Open Twining on your computer and scan the code there.")
+        val code = PairLink.parse(text) ?: return link.notice("That isn't a Twining code. Open Twining on your other device and scan the code there.")
         busy = true
-        link.pair(code) { ok ->
-            busy = false
-            if (ok && Build.VERSION.SDK_INT >= 33) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        link.pair(code) { busy = false }
     }
 
     /** Emulators have no camera to point at a Mac, so test builds also take the code from adb. */

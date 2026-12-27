@@ -74,23 +74,27 @@ class FrameConn(private val socket: SSLSocket, val clock: () -> Long = System::c
         return Frame(header, ByteArray(size.toInt()).also(input::readFully), at)
     }
 
+    val closed get() = socket.isClosed
     fun close() = runCatching { socket.close() }.let { }
 }
 
-/** A paired computer. [label] and [ownIcon] replace its name and icon on this device only. */
+/**
+ * A paired device. [label] and [ownIcon] replace its name and icon on this device only.
+ * [dials] is false for a phone that scanned our code: it connects to us, so we keep no address for it.
+ */
 data class Mac(
     val name: String, val fingerprint: String, val hosts: List<String>, val port: Int,
-    val icon: String? = null, val v: Int = 1, val label: String? = null, val ownIcon: String? = null,
+    val icon: String? = null, val v: Int = 1, val label: String? = null, val ownIcon: String? = null, val dials: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject().put("name", name).put("finger", fingerprint).put("hosts", JSONArray(hosts)).put("port", port)
-        .put("icon", icon).put("v", v).put("label", label).put("ownIcon", ownIcon)
+        .put("icon", icon).put("v", v).put("label", label).put("ownIcon", ownIcon).put("dials", dials)
 
     companion object {
         fun listOf(json: String): List<Mac> = JSONArray(json).let { a -> (0 until a.length()).map { from(a.getJSONObject(it)) } }
 
         private fun from(j: JSONObject) = Mac(
             j.getString("name"), j.getString("finger"), j.getJSONArray("hosts").let { h -> (0 until h.length()).map(h::getString) }, j.getInt("port"),
-            j.text("icon"), j.optInt("v", 1), j.text("label"), j.text("ownIcon"),
+            j.text("icon"), j.optInt("v", 1), j.text("label"), j.text("ownIcon"), j.optBoolean("dials", true),
         )
     }
 }
@@ -137,8 +141,8 @@ class Dialer(private val keys: Array<KeyManager>, private val clock: () -> Long 
 
     private class Pin(private val expected: String) : X509TrustManager {
         override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-            val got = MessageDigest.getInstance("SHA-256").digest(chain[0].encoded).hex()
-            if (!MessageDigest.isEqual(got.toByteArray(), expected.toByteArray())) throw CertificateException("unexpected Mac certificate")
+            val got = fingerprint(chain[0])
+            if (!MessageDigest.isEqual(got.toByteArray(), expected.toByteArray())) throw CertificateException("unexpected certificate")
         }
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = throw CertificateException()
         override fun getAcceptedIssuers() = emptyArray<X509Certificate>()

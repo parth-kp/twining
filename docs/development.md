@@ -20,7 +20,7 @@ flowchart LR
     PHONE -- "files, only when needed" --> MAC
 ```
 
-Computers listen and phones connect. Between two computers, the one that picked the other from its list connects. The diagrams show one computer and one phone; any device can have several links, and each copy is [passed on](protocol.md#passing-copies-on) once. Files get a connection of their own, so a large video never holds up a line of text.
+Computers listen and phones connect. Between two computers, the one that picked the other from its list connects. Between two phones, the one that scanned connects and the one that showed the code listens. The diagrams show one computer and one phone; any device can have several links, and each copy is [passed on](protocol.md#passing-copies-on) once. Files get a connection of their own, so a large video never holds up a line of text.
 
 ```mermaid
 sequenceDiagram
@@ -147,7 +147,7 @@ Back up the keystore. Android won't install an update signed with a different ke
 3. Sign the update file, then upload all four files to the release.
 
 ```bash
-swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.3.1 dist/Twining.dmg 1.3.1 6 dist/twining.apk 1.3.0 5 dist/update.json dist/Twining-Setup.exe 1.3.1
+swift scripts/update-manifest.swift "$KEYS/update-key.txt" v1.4.0 dist/Twining.dmg 1.3.1 6 dist/twining.apk 1.4.0 6 dist/update.json dist/Twining-Setup.exe 1.3.1
 ```
 
 The installer is built on GitHub: take `installer` from the latest run of the Windows workflow.
@@ -162,12 +162,13 @@ cd ../android && ./gradlew :core:test -PtwiningPeer=$PWD/../mac/.build/debug/Twi
 | Tests | | What they cover |
 |---|---:|---|
 | Mac unit | 12 | Frames and limits, pairing rules, file names, key storage, update signatures |
-| Android and interop | 31 | The Kotlin side against the real Swift side: strangers, reused codes, impostors, resume both ways, cancel, pause, clearing leftovers |
+| Android and interop | 41 | The Kotlin side against the real Swift side and against itself: strangers, reused codes, impostors, resume both ways, cancel, pause, clearing leftovers, two phones and a computer in a triangle |
 | Onboarding | 3 | The Mac intro ends on a code that scans, and finishing it opens the menu bar panel |
 | Several computers | 36 | `scripts/mesh-test.py` with a Mac and a Windows peer: pairing by number and from the nearby list, chains, triangles, large copies crossing, files, a frozen device, computers that quit or crash leaving the list |
+| Two phones | 1 | `scripts/phones-test.py` with two emulators: scan the drawn code, copies, files both ways, a cut transfer, cancel, pause, restarts, a sleeping phone, finding each other after an address change, swapped roles, unpairing from either side |
 | Live | 1 | The real Mac app and a real APK: scan, copy, picking a photo on the phone, files, pause, disconnect and catch up |
 
-The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).
+The two-phone test needs two Android 16 emulators (`-port 5554` and `-port 5556`) with a build made with `-PadbPairing`. Never publish that build. The live test needs a phone or emulator. Setup is at the top of [LiveTests.swift](../mac/Tests/TwiningLiveTests/LiveTests.swift).
 
 ## Project structure
 
@@ -186,4 +187,4 @@ twining/
 
 ## Not tested yet
 
-Everything so far ran on an Android 16 emulator. A physical phone, real Wi-Fi speed, camera scanning and overnight battery use are still to be checked.
+Everything so far ran on Android 16 emulators. A physical phone, real Wi-Fi speed, camera scanning and overnight battery use are still to be checked.

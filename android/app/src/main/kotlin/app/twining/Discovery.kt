@@ -6,28 +6,28 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
 
-/** Looks for computers on the network for a short while. One is often away, and looking all day would drain the battery. */
+/** Looks for paired devices on the network for a short while. One is often away, and looking all day would drain the battery. */
 class Discovery(private val context: Context, private val found: (id: String?, host: String, port: Int) -> Unit) {
     private val nsd by lazy { context.getSystemService(NsdManager::class.java) }
     private val main = Handler(Looper.getMainLooper())
     private val waiting = ArrayDeque<NsdServiceInfo>()
     private var resolving = false
     private var retried = 0
-    private var listener: Listener? = null
+    private var listeners = emptyList<Listener>()
     private val finish = Runnable(::stop)
 
     fun look(): Unit = main.post {
         main.removeCallbacks(finish)
         main.postDelayed(finish, 30_000)
-        if (listener == null) listener = Listener().also { l ->
-            runCatching { nsd.discoverServices("_twining._tcp", NsdManager.PROTOCOL_DNS_SD, l) }.onFailure { listener = null }
+        if (listeners.isEmpty()) listeners = listOf(Announcer.COMPUTER, Announcer.PHONE).mapNotNull { type ->
+            Listener().takeIf { l -> runCatching { nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l) }.isSuccess }
         }
     }.let { }
 
     fun stop(): Unit = main.post {
         main.removeCallbacks(finish)
-        listener?.let { l -> runCatching { nsd.stopServiceDiscovery(l) } }
-        listener = null
+        listeners.forEach { l -> runCatching { nsd.stopServiceDiscovery(l) } }
+        listeners = emptyList()
         waiting.clear()
     }.let { }
 
@@ -57,11 +57,11 @@ class Discovery(private val context: Context, private val found: (id: String?, h
     }
 
     private inner class Listener : NsdManager.DiscoveryListener {
-        override fun onServiceFound(info: NsdServiceInfo) = main.post { if (listener === this) { waiting.add(info); next() } }.let { }
+        override fun onServiceFound(info: NsdServiceInfo) = main.post { if (this in listeners) { waiting.add(info); next() } }.let { }
         override fun onServiceLost(info: NsdServiceInfo) {}
         override fun onDiscoveryStarted(type: String) {}
         override fun onDiscoveryStopped(type: String) {}
-        override fun onStartDiscoveryFailed(type: String, code: Int) = main.post { if (listener === this) listener = null }.let { }
+        override fun onStartDiscoveryFailed(type: String, code: Int) = main.post { listeners = listeners - this }.let { }
         override fun onStopDiscoveryFailed(type: String, code: Int) {}
     }
 }

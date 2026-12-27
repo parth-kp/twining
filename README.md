@@ -46,10 +46,11 @@ Text, images and files travel straight between them over your own Wi-Fi. Encrypt
 
 ### Add more devices
 
-- **A phone or tablet:** on your computer, open **Settings → Add a device**, then scan the code with Twining on the phone. If that phone already has a computer, use **Settings → Add a computer** to scan.
+- **A phone or tablet:** on your computer, open **Settings → Add a device**, then scan the code with Twining on the phone. If that phone is already paired with something, use **Settings → Add a device** to scan.
+- **Two phones, no computer needed:** open **Settings → Add a device** on one (or **Show a code** if it's new), then scan that code with Twining on the other.
 - **Another computer:** open **Settings → Add a device** on both. On one of them, pick the other from the list. If both show the same number, press **They match** on each.
 
-Every device needs Twining 1.3 or later for this. Phones share with each other through a computer they're both paired with.
+Every device needs Twining 1.3 or later for this, and pairing two phones needs 1.4 on both.
 
 ### If macOS blocks the app
 
@@ -87,7 +88,7 @@ Copy text or an image on your computer and paste it on your phone. Files land in
 <td width="50%" valign="top">
 
 ### 📱 Phone to computer: one tap
-For text, tap the **Twining** tile in Quick Settings, or **Send to computer** on selected text, then paste on your computer. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
+For text, tap the **Twining** tile in Quick Settings, or **Send with Twining** on selected text, then paste on your computer. For photos and files, tap **Send files** in the app or use the Share menu. They're saved in Downloads, and ready to paste too.
 
 </td>
 </tr>
@@ -183,4 +184,4 @@ Not for sharing. That only needs Wi-Fi. Your phone goes online the first time yo
 Not yet. Compress it to a zip first.
 
 **Can I pair two phones directly?**
-Not yet. Pair both with the same computer, and what you copy on one reaches the other while that computer is on. Files go to the devices you're paired with directly.
+Yes, from version 1.4: [here's how](#add-more-devices). Copy something, tap the **Twining** tile, and paste it on the other phone. Files work too. If one phone was away and they don't reconnect, open Twining on both.

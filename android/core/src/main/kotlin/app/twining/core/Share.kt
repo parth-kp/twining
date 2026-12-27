@@ -66,11 +66,15 @@ class Share(private val clock: () -> Long = System::currentTimeMillis) {
     /** Frees the content once it is too old to send. */
     fun expire() = synchronized(this) { newest?.let { if (it.clip != null && clock() - it.at > KEEP) newest = Copy(it.id, it.at, null) } }.let { }
 
-    internal fun joined(p: Peer, c: ClipChannel) = synchronized(this) {
-        p.channel = c
-        p.paused = null
-        connected.add(p)
-    }.let { }
+    internal fun joined(p: Peer, c: ClipChannel) {
+        synchronized(this) {
+            // Replaced before it started. Joining now would push out the one that replaced it.
+            if (c.closed) return
+            p.channel = c
+            p.paused = null
+            connected.add(p)
+        }
+    }
 
     internal fun left(p: Peer, c: ClipChannel) {
         synchronized(this) {

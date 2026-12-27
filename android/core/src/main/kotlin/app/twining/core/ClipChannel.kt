@@ -7,7 +7,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** The long-lived channel to one computer. [run] blocks until the link drops. */
+/** The long-lived channel to one device. [run] blocks until the link drops. */
 class ClipChannel(private val conn: FrameConn, private val events: Events, private val share: Share, private val peer: Share.Peer) {
     interface Events {
         fun clip(clip: Clip)
@@ -91,11 +91,15 @@ class ClipChannel(private val conn: FrameConn, private val events: Events, priva
         if (!old) reply(header("me", "name" to name, "icon" to icon))
     }
 
-    /** Closes the channel if the computer has silently gone away. */
+    /** For a device that connects to us: it opens the file channel itself. */
+    fun tellFiles() = reply(header("files"))
+
+    /** Closes the channel if the other device has silently gone away. */
     fun check(): Boolean = expectReply("ping", 4) { conn.send(header("ping")) }
 
     fun unpair() = conn.send(header("unpair"))
     fun close() = conn.close()
+    internal val closed get() = conn.closed
 
     private fun reply(h: JSONObject) = runCatching { replies.execute { runCatching { conn.send(h) } } }.let { }
 

@@ -2,6 +2,7 @@ package app.twining
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import app.twining.core.fingerprint
 import java.math.BigInteger
 import java.net.Socket
 import java.security.KeyPairGenerator
@@ -20,15 +21,19 @@ import javax.security.auth.x500.X500Principal
 object Keys {
     private const val ALIAS = "twining"
 
-    fun managers(): Array<KeyManager> {
+    // Made once for everyone: on a new phone, two at the same time would each create a key and the later one kills the earlier.
+    private val managers by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!store.containsAlias(ALIAS)) generate()
         val key = store.getKey(ALIAS, null) as PrivateKey
         val cert = store.getCertificate(ALIAS) as X509Certificate
-        return arrayOf(Single(key, cert))
+        arrayOf<KeyManager>(Single(key, cert))
     }
 
-    fun reset() = KeyStore.getInstance("AndroidKeyStore").run { load(null); deleteEntry(ALIAS) }
+    fun managers() = managers
+
+    /** What other devices know this phone by. */
+    val id by lazy { managers.let { fingerprint((it[0] as X509ExtendedKeyManager).getCertificateChain(ALIAS)[0]) } }
 
     private fun generate() {
         val spec = KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
@@ -47,8 +52,9 @@ object Keys {
         override fun chooseClientAlias(types: Array<String>?, issuers: Array<Principal>?, socket: Socket?) = ALIAS
         override fun chooseEngineClientAlias(types: Array<String>?, issuers: Array<Principal>?, engine: SSLEngine?) = ALIAS
         override fun getClientAliases(type: String?, issuers: Array<Principal>?) = arrayOf(ALIAS)
-        override fun getServerAliases(type: String?, issuers: Array<Principal>?): Array<String>? = null
-        override fun chooseServerAlias(type: String?, issuers: Array<Principal>?, socket: Socket?): String? = null
+        override fun getServerAliases(type: String?, issuers: Array<Principal>?) = arrayOf(ALIAS)
+        override fun chooseServerAlias(type: String?, issuers: Array<Principal>?, socket: Socket?) = ALIAS
+        override fun chooseEngineServerAlias(type: String?, issuers: Array<Principal>?, engine: SSLEngine?) = ALIAS
         override fun getCertificateChain(alias: String?) = arrayOf(cert)
         override fun getPrivateKey(alias: String?) = key
     }

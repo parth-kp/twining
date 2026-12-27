@@ -17,6 +17,7 @@ final class LiveTests: XCTestCase {
         out = URL(fileURLWithPath: o)
         _ = NSApplication.shared
         adb("shell pm clear app.twining")
+        adb("shell rm -rf /sdcard/Download/*") // Each run leaves 400 MB there.
         adb("shell pm grant app.twining android.permission.POST_NOTIFICATIONS")
 
         let model = try Model()
@@ -56,7 +57,7 @@ final class LiveTests: XCTestCase {
         adb("shell content call --uri content://media --method scan_volume --arg external_primary")
         adb("shell input tap 940 196") // Skip the intro
         try await Task.sleep(for: .seconds(4))
-        adb("shell input tap 540 2185") // Start using Twining
+        adb("shell sh /data/local/tmp/tap.sh 'Start using Twining'")
         try await Task.sleep(for: .seconds(1))
         adb("exec-out screencap -p", to: "phone-main.png")
         let folder = out.appendingPathComponent("Chosen folder")

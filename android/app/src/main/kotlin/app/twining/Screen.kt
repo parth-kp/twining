@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-class Actions(val scan: () -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: (String) -> Unit, val unpair: (String) -> Unit, val rename: (String?, String?) -> Unit, val label: (String, String?, String?) -> Unit, val tile: (() -> Unit)?, val closeTip: () -> Unit)
+class Actions(val scan: () -> Unit, val show: (Boolean) -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: (String) -> Unit, val unpair: (String) -> Unit, val rename: (String?, String?) -> Unit, val label: (String, String?, String?) -> Unit, val tile: (() -> Unit)?, val closeTip: () -> Unit)
 
 /** [folder] is null for Downloads. [ready] is a version waiting to be installed. */
 class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val tip: Tip?)
@@ -64,13 +64,15 @@ internal val Light = Palette(Color(0xFFF5F6FD), Color.White, Color(0xFF10143A), 
 internal val Dark = Palette(Color(0xFF13173A), Color(0xFF2A2F58), Color(0xFFF1F3FF), Color(0xFFAAB0D6), Color(0x24FFFFFF), Color(0xFF8EA2FF), Color(0xFFFF8A68), Color(0xFFAAB8FF), Color(0xFF0C1030))
 internal val Colors = staticCompositionLocalOf { Light }
 
-/** [page] is the id of the computer being looked at, or [ME]. */
+/** [page] is the id of the device being looked at, [ME] or [ADD]. [first] is the page to open on. */
 @Composable
-fun Screen(state: State, busy: Boolean, set: Choices, act: Actions) {
+fun Screen(state: State, busy: Boolean, set: Choices, act: Actions, first: String? = null) {
     var settings by rememberSaveable { mutableStateOf(false) }
-    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var page by rememberSaveable { mutableStateOf(first) }
+    var pairings by rememberSaveable { mutableIntStateOf(state.pairings) }
+    if (pairings != state.pairings) { pairings = state.pairings; if (page == ADD) { page = null; settings = false } }
     val device = state.devices.find { it.id == page }
-    if (page != null && page != ME && device == null) page = null
+    if (page != null && page != ME && page != ADD && device == null) page = null
     val back = { if (page != null) page = null else settings = false }
     BackHandler(settings || page != null, back)
     Themed {
@@ -82,16 +84,17 @@ fun Screen(state: State, busy: Boolean, set: Choices, act: Actions) {
             val home = !settings && page == null
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).widthIn(max = 480.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!home) RoundButton(BACK, "Back", back)
-                val title = if (page == ME) "This ${state.me.kind}" else device?.name ?: if (settings) "Settings" else "Twining"
+                val title = if (page == ME) "This ${state.me.kind}" else if (page == ADD) "Add a device" else device?.name ?: if (settings) "Settings" else "Twining"
                 Label(title, 28, FontWeight.Bold, Modifier.weight(1f).padding(start = if (home) 0.dp else 8.dp, end = 8.dp).semantics { heading() }, lines = 1, spacing = -0.02f)
                 if (home && (state.status == Status.CONNECTED || state.paused)) RoundButton(if (state.paused) PLAY else PAUSE, if (state.paused) "Resume sharing" else "Pause sharing", act.pause)
                 if (home) RoundButton(SLIDERS, "Settings") { settings = true }
             }
             when {
                 page == ME -> DevicePage(null, state, act)
+                page == ADD -> AddPage(state, busy, act)
                 device != null -> DevicePage(device, state, act)
                 settings -> Settings(state, busy, set, act) { page = it }
-                state.status == Status.UNPAIRED -> Unpaired(state, busy, act)
+                state.status == Status.UNPAIRED -> Unpaired(state, busy, act) { page = ADD }
                 else -> Paired(state, set, act) { page = it }
             }
         }
@@ -102,15 +105,17 @@ fun Screen(state: State, busy: Boolean, set: Choices, act: Actions) {
 internal fun Themed(content: @Composable () -> Unit) = CompositionLocalProvider(Colors provides if (isSystemInDarkTheme()) Dark else Light, content = content)
 
 @Composable
-private fun ColumnScope.Unpaired(state: State, busy: Boolean, act: Actions) {
+private fun ColumnScope.Unpaired(state: State, busy: Boolean, act: Actions, show: () -> Unit) {
     Column(Modifier.weight(1f).widthIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Strands(twined = false, apart = true, moving = emptyList(), pulse = null)
         Spacer(Modifier.height(24.dp))
-        Label("Pair with your computer", 22, FontWeight.SemiBold, align = TextAlign.Center)
+        Label("Pair your devices", 22, FontWeight.SemiBold, align = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Label(state.notice ?: "Open Twining on your computer, then scan the code. Both need to be on the same Wi-Fi.", 16, color = Colors.current.soft, align = TextAlign.Center, live = true)
+        Label(state.notice ?: "Open Twining on your computer and scan its code. To pair with another phone, show a code here and scan it there. Both need to be on the same Wi-Fi.", 16, color = Colors.current.soft, align = TextAlign.Center, live = true)
     }
     BigButton(if (busy) "Pairing…" else "Scan code", !busy, act.scan)
+    Spacer(Modifier.height(10.dp))
+    BigButton("Show a code", !busy, show, quiet = true)
     Spacer(Modifier.height(12.dp))
 }
 
@@ -130,14 +135,15 @@ private fun ColumnScope.Paired(state: State, set: Choices, act: Actions, open: (
         Spacer(Modifier.height(16.dp))
         val title = when {
             state.paused -> "Paused"
-            !on -> if (many) "Can't find your computers" else "Can't find your computer"
-            theirs -> if (many) "Paused on your computers" else "Paused on ${state.names}"
+            !on -> if (many) "Can't find your devices" else "Can't find ${state.names}"
+            theirs -> if (many) "Paused on your devices" else "Paused on ${state.names}"
             !many || state.online == state.devices.size -> "Connected"
             else -> "Connected to ${state.online} of ${state.devices.size}"
         }
         Label(title, 18, FontWeight.SemiBold, Modifier.fillMaxWidth(), align = TextAlign.Center, live = true)
         val hint = state.notice ?: when {
             state.paused -> "Nothing is being shared."
+            !on && state.devices.none { it.dials } -> if (many) "Open Twining on them, and check they're on the same Wi-Fi." else "Open Twining on it, and check both are on the same Wi-Fi."
             !on -> if (many) "Check they are on the same Wi-Fi. Twining reconnects by itself." else "Check both are on the same Wi-Fi. Twining reconnects by itself."
             theirs -> "Nothing is being shared until sharing is resumed there."
             else -> null
@@ -172,7 +178,7 @@ private fun ColumnScope.Settings(state: State, busy: Boolean, set: Choices, act:
         Group {
             DeviceRow(state.me.icon, state.me.name, "This ${state.me.kind}") { open(ME) }
             state.devices.forEach { DeviceRow(it) { open(it.id) } }
-            AddRow(if (busy) "Pairing…" else "Add a computer", !busy, act.scan)
+            AddRow(if (busy) "Pairing…" else "Add a device", !busy) { open(ADD) }
         }
         if (state.notice != null) Label(state.notice, 14, color = c.soft, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), live = true)
         Spacer(Modifier.height(16.dp))
@@ -184,7 +190,7 @@ private fun ColumnScope.Settings(state: State, busy: Boolean, set: Choices, act:
             if (set.ready != null) Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Update", act.update) else Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Check", act.check)
         }
         Spacer(Modifier.height(12.dp))
-        Label("Photos you copy on your computers are also kept in Pictures.", 14, color = c.soft, modifier = Modifier.padding(horizontal = 16.dp))
+        Label("Photos copied on your other devices are also kept in Pictures.", 14, color = c.soft, modifier = Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(16.dp))
     }
 }

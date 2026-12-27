@@ -11,6 +11,7 @@ import app.twining.core.Mac
 import app.twining.core.Share
 import app.twining.core.Source
 import app.twining.core.Transfer
+import app.twining.core.Visitor
 import app.twining.core.header
 import app.twining.core.shortName
 import java.io.File
@@ -21,7 +22,7 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
-/** Everything about one paired computer. Nothing here waits for another one. */
+/** Everything about one paired device. Nothing here waits for another one. */
 class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
     val id = mac.fingerprint
     val peer = share.Peer()
@@ -46,12 +47,12 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
     val connected get() = channel != null
     val busy get() = moving != null || outbox.isNotEmpty()
     val name get() = mac.label ?: mac.name
-    val device get() = Device(id, name, mac.ownIcon ?: mac.icon ?: "laptop", connected, connected && theirPause)
+    val device get() = Device(id, name, mac.ownIcon ?: mac.icon ?: if (mac.dials) "laptop" else "phone", connected, connected && theirPause, mac.dials)
 
     init { Transfer.sweep(folder) }
 
     fun start() {
-        if (running || gone) return
+        if (running || gone || !mac.dials) return
         running = true
         thread(name = "twining-link") {
             var fails = 0
@@ -86,11 +87,30 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
         nudge.release()
     }
 
-    /** Ends the pairing. [tell] is false when the computer ended it. */
-    fun forget(tell: Boolean) {
-        gone = true
+    /** It connected to us. Blocks until that channel closes. */
+    fun serve(v: Visitor) {
+        if (v.channel != "clip") {
+            // It opens one file channel at a time, so an earlier one still open here is dead and would block this one.
+            fileConn?.close()
+            files.submit { if (v.dir == "down") push(v.conn) else receive(v.conn) }.get()
+            return
+        }
+        val ch = channels.open(v.conn)
+        val old = synchronized(this) { if (gone) return; channel.also { channel = ch } }
+        old?.close()
+        link.connected()
+        try {
+            ch.run()
+        } finally {
+            synchronized(this) { if (channel === ch) channel = null }
+            link.refresh()
+        }
+    }
+
+    /** Ends the pairing. [tell] is false when the other device ended it. [replaced] keeps half-received files for the new pairing. */
+    fun forget(tell: Boolean, replaced: Boolean = false) {
+        val ch = synchronized(this) { gone = true; channel }
         running = false
-        val ch = channel
         clips.execute {
             if (tell) runCatching { ch?.unpair() }
             ch?.close()
@@ -98,7 +118,7 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
         nudge.release()
         fileConn?.close()
         outbox.forEach(::drop)
-        files.execute { folder.deleteRecursively() }
+        if (!replaced) files.execute { folder.deleteRecursively() }
         clips.shutdown()
         files.shutdown()
     }
@@ -109,9 +129,9 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
         if (ch != null) work { ch.check() } else nudge.release()
     }
 
-    /** [short] is the start of the computer's fingerprint. Computers on 1.2 don't say. */
+    /** [short] is the start of the device's fingerprint. Computers on 1.2 don't say. */
     fun found(short: String?, host: String, port: Int) {
-        if (connected || short != null && !id.startsWith(short)) return
+        if (connected || !mac.dials || short != null && !id.startsWith(short)) return
         found.addFirst(host to port)
         nudge.release()
     }
@@ -122,7 +142,8 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
 
     private fun connect(): FrameConn? {
         val m = mac
-        for ((h, p) in (found.toList() + listOfNotNull(live) + m.hosts.map { it to m.port }).distinct()) {
+        val told = found.toList()
+        for ((h, p) in (told + listOfNotNull(live) + m.hosts.map { it to m.port }).distinct()) {
             try {
                 val o = link.dialer.open(m, h, p, "clip")
                 live = h to p
@@ -134,7 +155,8 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
             } catch (_: Exception) {
             }
         }
-        found.clear()
+        // Not clear(): the right address may have been found while the old ones were timing out.
+        found.removeAll(told)
         return null
     }
 
@@ -146,7 +168,7 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
             link.refresh()
             if (!on && outbox.isNotEmpty()) files.execute(::drain)
         }
-        override fun filesWaiting() = files.execute(::pull)
+        override fun filesWaiting() { if (mac.dials) files.execute(::pull) }
         override fun unpaired() = link.forget(this@Line, "Unpaired from $name.")
         override fun renamed(name: String, icon: String?) =
             link.save(this@Line, mac.copy(name = shortName(name).ifEmpty { mac.name }, icon = icon ?: mac.icon))
@@ -189,8 +211,13 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
 
     private fun drain() {
         if (gone || outbox.isEmpty() || !connected || theirPause || link.paused) return
-        val conn = openFiles("up") ?: return
+        if (mac.dials) openFiles("up")?.let(::push) else channel?.tellFiles()
+    }
+
+    private fun push(conn: FrameConn) {
+        fileConn = conn
         try {
+            if (gone || theirPause || link.paused) return
             while (true) {
                 val s = outbox.peek() ?: break
                 try {
@@ -223,8 +250,13 @@ class Line(private val link: Link, share: Share, @Volatile var mac: Mac) {
     private fun pull() {
         Transfer.sweep(folder)
         if (gone || link.paused) return
-        val conn = openFiles("down") ?: return
+        openFiles("down")?.let(::receive)
+    }
+
+    private fun receive(conn: FrameConn) {
+        fileConn = conn
         try {
+            if (gone || link.paused) return
             while (Transfer.receive(conn, folder, progress(false)) { part, name, _ ->
                     val size = part.length()
                     val (uri, place) = link.keep(part, name)

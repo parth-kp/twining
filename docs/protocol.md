@@ -1,6 +1,8 @@
 # Twining protocol, version 2
 
-Computers listen (default port 47811) and advertise `_twining._tcp`. The device that did the pairing always connects: a phone, or the computer that picked the other from its list. It is the **dialer**, the other the **listener**. A device can have any number of both.
+Computers listen (default port 47811) and advertise `_twining._tcp`. The device that did the pairing always connects: the phone that scanned, or the computer that picked the other from its list. It is the **dialer**, the other the **listener**. A device can have any number of both.
+
+A phone listens only while its code is on screen or while it is paired with a phone that scanned it. It advertises `_twining-phone._tcp` instead, with the same `id`, because computers offer to pair with every `_twining._tcp` they see and can't pair with a phone that way. It answers `ch:"pair"` and version 1 with `denied`, without using up the secret.
 TLS 1.3, both sides present a self-signed P-256 certificate, each side pins the SHA-256 of the other's DER certificate.
 
 ## Frame
@@ -12,7 +14,7 @@ Body limits: 64 MiB for `clip`, 1 MiB for `chunk`, 0 for everything else.
 
 The advertised service has a TXT entry `id`: the first 16 hex digits of the computer's certificate fingerprint. A computer withdraws the service when it quits. Others can remember one that crashed for over an hour, so a list of computers shows only those that accept a TCP connection, which is closed again before TLS.
 
-QR: `twining://pair?v=1&h=<ip,ip>&p=<port>&f=<mac cert sha256 hex>&s=<secret, base64url, 16 bytes>&n=<mac name>`
+QR: `twining://pair?v=1&h=<ip,ip>&p=<port>&f=<listener cert sha256 hex>&s=<secret, base64url, 16 bytes>&n=<listener name>`
 
 The secret works once and expires after 2 minutes. While no code is showing, the listener refuses unknown certificates during the TLS handshake.
 
