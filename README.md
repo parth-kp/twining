@@ -168,6 +168,9 @@ Make sure both are on the same Wi-Fi. Some office, hotel and guest networks keep
 **Where do my files go?**
 To Downloads, on both devices. You can pick another folder in Settings.
 
+**Why does my phone say Twining is running in the background?**
+Android shows that for any app that stays connected while it's closed. To hide it, open Twining, go to Settings and tap **Hide** next to **Background notification**, then switch it off. You'll still get a notification for files.
+
 **How do updates work?**
 On a Mac and a phone, Twining updates itself when you aren't using it. On Windows, click **Update** in Settings when a new version is ready. Your phone asks once for permission to install, and phones older than Android 12 ask every time. On a Samsung phone, [Auto Blocker](#if-your-samsung-phone-blocks-the-app) stops updates while it's on. If you have version 1.0, install this one by hand first.
 

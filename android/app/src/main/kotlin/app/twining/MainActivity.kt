@@ -29,13 +29,15 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 class MainActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var show by mutableStateOf<Show?>(null)
-    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { look() }
     private val prefs by lazy { Prefs(this) }
     private val updater get() = (application as App).updater
     private var autoUpdate by mutableStateOf(true)
     private var first: String? = null
     private var tip by mutableStateOf<Tip?>(null)
     private var folder by mutableStateOf<String?>(null)
+    private var noticed by mutableStateOf(false)
+    private var suggestHiding by mutableStateOf(true)
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) startActivity(SendActivity.files(this, it)) }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) saveTo(it) }
     private val scanner by lazy {
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity() {
         }
         folder = prefs.folder?.second
         autoUpdate = prefs.autoUpdate
+        suggestHiding = prefs.suggestHiding
         if (prefs.suggestTile) tip = Tip.ADD_TILE
         val seen = getSharedPreferences("app", MODE_PRIVATE)
         if (!link.paired && !seen.getBoolean("welcomed", false)) {
@@ -66,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Welcome(it, link.state, busy, ::scan, watched = { seen.edit().putBoolean("welcomed", true).apply() }, phones = { first = ADD; leave() }, finish = ::leave)
             } ?: Screen(
-                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, tip),
+                link.state, busy, Choices(folder, autoUpdate, updater.ready, updater.status, if (noticed && suggestHiding) Tip.HIDE_NOTICE else tip, noticed),
                 Actions(
                     scan = ::scan,
                     show = link::showCode,
@@ -83,7 +86,8 @@ class MainActivity : ComponentActivity() {
                     rename = link::rename,
                     label = link::label,
                     tile = if (Build.VERSION.SDK_INT >= 33) ::addTile else null,
-                    closeTip = ::closeTip,
+                    closeTip = { if (noticed && suggestHiding) { prefs.suggestHiding = false; suggestHiding = false } else closeTip() },
+                    hide = { runCatching { startActivity(LinkService.noticeSettings(this)) } },
                 ),
                 first,
             )
@@ -100,10 +104,6 @@ class MainActivity : ComponentActivity() {
 
     private fun opened(intent: Intent?) {
         debugPair(intent)
-        if (intent?.getBooleanExtra("update", false) == true && updater.ready != null) {
-            intent.removeExtra("update")
-            updater.install(this)
-        }
     }
 
     override fun onStart() {
@@ -122,6 +122,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && tip == Tip.ADD_TILE && prefs.hasTile) closeTip()
+        if (hasFocus) look()
     }
 
     override fun onStop() {
@@ -134,6 +135,9 @@ class MainActivity : ComponentActivity() {
         show?.sound?.release()
         super.onDestroy()
     }
+
+    /** The service makes the channel, so there is nothing to hide before the first pairing. */
+    private fun look() { noticed = link.paired && LinkService.noticed(this) }
 
     private fun saveTo(tree: Uri?) {
         prefs.choose(tree)

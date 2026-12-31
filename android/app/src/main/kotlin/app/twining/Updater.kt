@@ -28,7 +28,6 @@ class Updater(private val context: Context) {
         private set
     var status by mutableStateOf<String?>(null)
         private set
-    var onReady: (String) -> Unit = {}
 
     private val prefs = Prefs(context)
     private val main = Handler(Looper.getMainLooper())
@@ -68,7 +67,7 @@ class Updater(private val context: Context) {
                     ready != null -> "Version $ready is ready"
                     else -> "Up to date"
                 }
-                ready?.let { if (quiet) quietly() else onReady(it) }
+                if (ready != null) quietly()
             }
         }
     }
@@ -139,7 +138,7 @@ class UpdateReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION")
                 val ask = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                if (context.link.watched && ask != null) context.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) else updater.ready?.let(updater.onReady)
+                if (context.link.watched && ask != null) context.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             else -> updater.failed()
         }

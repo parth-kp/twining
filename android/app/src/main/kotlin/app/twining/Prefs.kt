@@ -9,7 +9,7 @@ import android.provider.Settings
 import app.twining.core.Me
 import app.twining.core.shortName
 
-enum class Tip { ADD_TILE, USE_TILE }
+enum class Tip { HIDE_NOTICE, ADD_TILE, USE_TILE }
 
 /** Kept apart from the pairing, which is cleared on unpairing. */
 class Prefs(private val context: Context) {
@@ -51,6 +51,11 @@ class Prefs(private val context: Context) {
     var suggestTile: Boolean
         get() = store.getBoolean("suggestTile", true)
         set(v) = store.edit().putBoolean("suggestTile", v).apply()
+
+    /** Suggested until the notice is hidden or the suggestion is closed. */
+    var suggestHiding: Boolean
+        get() = store.getBoolean("suggestHiding", true)
+        set(v) = store.edit().putBoolean("suggestHiding", v).apply()
 
     var hasTile: Boolean
         get() = store.getBoolean("hasTile", false)

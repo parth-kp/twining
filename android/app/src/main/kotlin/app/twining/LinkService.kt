@@ -15,6 +15,8 @@ import android.net.Network
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 
 class LinkService : Service() {
     private val notes by lazy { getSystemService(NotificationManager::class.java) }
@@ -26,7 +28,8 @@ class LinkService : Service() {
             handler.postDelayed(this, BuildConfig.REST_SECONDS * 12_000L)
         }
     }
-    private var shown = ""
+    private var shown = emptyList<String>()
+    private var shownAt = 0L
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = link.poke()
@@ -38,14 +41,14 @@ class LinkService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        notes.createNotificationChannel(NotificationChannel("link", "Connection", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        notes.createNotificationChannel(NotificationChannel(BACKGROUND, "Running in the background", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        notes.createNotificationChannel(NotificationChannel("moving", "Files on the way", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         notes.createNotificationChannel(NotificationChannel("files", "Received files", NotificationManager.IMPORTANCE_DEFAULT))
-        startForeground(1, status(link.state), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        startForeground(1, background(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON))
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         link.onState = ::render
         link.onFile = ::received
-        updater.onReady = ::updateReady
         hourly.run()
     }
 
@@ -54,15 +57,13 @@ class LinkService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == RESUME) link.setPaused(false)
-        if (intent?.action == PAUSE) link.setPaused(true)
         link.run()
         return START_STICKY
     }
 
     override fun onDestroy() {
         link.onState = {}
-        updater.onReady = {}
+        notes.cancel(MOVING)
         handler.removeCallbacks(hourly)
         link.stop()
         unregisterReceiver(screen)
@@ -74,39 +75,29 @@ class LinkService : Service() {
 
     private fun render(s: State) {
         if (s.status == Status.UNPAIRED) return stopSelf()
-        val key = "${s.status}${s.names}${s.connectedNames}${s.paused}"
-        if (key != shown) {
-            shown = key
-            notes.notify(1, status(s))
-        }
+        val names = s.moving.map { it.id }
+        val now = SystemClock.elapsedRealtime()
+        if (names == shown && now - shownAt < 500) return
+        if (names.isEmpty()) { if (shown.isNotEmpty()) notes.cancel(MOVING) } else notes.notify(MOVING, moving(s.moving))
+        shown = names
+        shownAt = now
     }
 
-    private fun status(s: State): Notification {
-        val title = when {
-            s.paused -> "Paused"
-            s.status != Status.CONNECTED -> "Looking for ${s.names}"
-            else -> "Connected to ${s.connectedNames}"
-        }
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val b = Notification.Builder(this, "link").setSmallIcon(R.drawable.ic_twine).setContentTitle(title).setContentIntent(open)
-            .setOngoing(true).setShowWhen(false).setColor(0xFF2746E8.toInt())
-        if (s.status == Status.CONNECTED || s.paused) {
-            if (!s.paused) b.addAction(action("Send clipboard", SendActivity.clipboard(this)))
-            val toggle = Intent(this, LinkService::class.java).setAction(if (s.paused) RESUME else PAUSE)
-            b.addAction(Notification.Action.Builder(null, if (s.paused) "Resume" else "Pause", PendingIntent.getService(this, 2, toggle, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
-        }
-        return b.build()
+    private fun moving(all: List<Moving>): Notification {
+        val one = all.singleOrNull()
+        val total = all.sumOf { it.total }
+        val percent = if (total > 0) (all.sumOf { it.done } * 100 / total).toInt() else 0
+        return note("moving").setContentTitle(one?.name ?: "${all.size} files")
+            .setContentText(if (one == null) "On the way" else if (one.outgoing) "Sending to ${one.deviceName}" else "Coming from ${one.deviceName}")
+            .setProgress(100, percent, false).setOnlyAlertOnce(true).setContentIntent(open()).build()
     }
 
-    private fun action(label: String, i: Intent) =
-        Notification.Action.Builder(null, label, PendingIntent.getActivity(this, 1, i, PendingIntent.FLAG_IMMUTABLE)).build()
+    /** Android insists on one while we stay connected. It says nothing about the connection, so it can't be wrong, and it is never posted again once swiped away. */
+    private fun background() = note(BACKGROUND).setContentTitle("Twining is running in the background").setContentIntent(open()).build()
 
-    private fun updateReady(version: String) = notes.notify(
-        2,
-        Notification.Builder(this, "link").setSmallIcon(R.drawable.ic_twine).setColor(0xFF2746E8.toInt())
-            .setContentTitle("Twining $version is ready").setContentText("Tap to update").setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java).putExtra("update", true), PendingIntent.FLAG_IMMUTABLE)).build(),
-    )
+    private fun note(channel: String) = Notification.Builder(this, channel).setSmallIcon(R.drawable.ic_twine).setColor(0xFF2746E8.toInt()).setShowWhen(false)
+
+    private fun open() = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     private fun received(name: String, uri: Uri, place: String) {
         val mime = Inbox.mimeOf(name)
@@ -125,8 +116,18 @@ class LinkService : Service() {
     }
 
     companion object {
-        private const val PAUSE = "pause"
-        private const val RESUME = "resume"
+        private const val BACKGROUND = "link"
+        private const val MOVING = 3
+
+        /** True while Android's own notice about the app running can still show up. */
+        fun noticed(context: Context) = context.getSystemService(NotificationManager::class.java).run {
+            areNotificationsEnabled() && getNotificationChannel(BACKGROUND).let { it != null && it.importance != NotificationManager.IMPORTANCE_NONE }
+        }
+
+        /** Only the person using the phone may turn it off. */
+        fun noticeSettings(context: Context) = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, BACKGROUND)
+
         fun start(context: Context) = context.startForegroundService(Intent(context, LinkService::class.java)).let { }
     }
 }

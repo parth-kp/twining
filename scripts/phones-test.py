@@ -84,6 +84,10 @@ class Phone:
             time.sleep(.4)
         raise SystemExit(f"FAIL {self.name}: its code doesn't scan")
 
+    def shot(self, name):
+        if os.environ.get("SHOTS"):
+            open(f"{os.environ['SHOTS']}/{name}.png", "wb").write(self.adb("exec-out", "screencap", "-p", raw=True))
+
     def scan(self, code):
         self.open(f"--es pair '{code}'")
 
@@ -100,6 +104,16 @@ class Phone:
         row = self.sh(f"content query --uri content://media/external/file --projection _id --where \"_display_name='{name}'\"")
         uri = "content://media/external/file/" + re.findall(r"_id=(\d+)", row)[-1]
         self.sh(f"am start -n {APP}/.SendActivity -a android.intent.action.SEND -t application/octet-stream -d {uri} --eu android.intent.extra.STREAM {uri} --grant-read-uri-permission")
+
+    def notes(self):
+        """Title by channel of every notification Twining shows."""
+        d = self.sh("dumpsys notification --noredact").split("Notification List:")[-1].split("mArchive")[0]
+        found = {}
+        for r in d.split("NotificationRecord(")[1:]:
+            title = re.search(r"android\.title=\w+ \((.*?)\)\s*\n", r)
+            if f"pkg={APP} " in r and title:
+                found[re.search(r"channel=(\w+)", r)[1]] = title[1]
+        return found
 
     def has(self, name):
         return name in self.sh("ls /sdcard/Download")
@@ -149,8 +163,45 @@ b.send("b.bin", small)
 a.gets("b.bin", small)
 step("files both ways")
 
+for p in (a, b):
+    n = p.notes()
+    assert set(n) <= {"link", "files"} and "files" in n, n
+a.send("seen.bin", large)
+seen = [{}, {}]
+end = time.time() + 40
+while time.time() < end and not all("moving" in n for n in seen):
+    seen = [{**n, **p.notes()} for n, p in zip(seen, (a, b))]
+assert all(n.get("moving") == "seen.bin" for n in seen), seen
+b.gets("seen.bin", large, 60)
+time.sleep(1)
+assert not any("moving" in p.notes() for p in (a, b)), "still says a file is moving"
+step("a notification only while a file moves")
+
+a.open()
+a.shot("card")
+a.tap("Open settings")
+a.until("Running in the background", 10)
+a.shot("settings")
+a.tap("Show notifications" if "Show notifications" in a.texts() else "Running in the background")
+time.sleep(1)
+a.sh("input keyevent 4")
+a.until("Connected", 10)
+assert "Hide the background notification" not in a.texts(), a.texts()
+a.shot("hidden")
+a.sh("input keyevent 3")
+time.sleep(12)
+b.say("unseen")
+b.until("Sent", 10)
+b.send("unseen.bin", small)
+a.gets("unseen.bin", small)
+assert set(a.notes()) == {"files"}, a.notes()
+a.open()
+step("the background notice is hidden, and closed Twining still receives")
+
 a.tap("Pause sharing")
 b.until("Paused on", 8)
+for p in (a, b):
+    assert not re.search("onnected|aused|ooking", str(p.notes())), p.notes()
 b.send("held.bin", small)
 time.sleep(1)
 assert not a.has("held.bin"), "sent to a paused phone"

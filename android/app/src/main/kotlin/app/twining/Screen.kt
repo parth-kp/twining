@@ -53,10 +53,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-class Actions(val scan: () -> Unit, val show: (Boolean) -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: (String) -> Unit, val unpair: (String) -> Unit, val rename: (String?, String?) -> Unit, val label: (String, String?, String?) -> Unit, val tile: (() -> Unit)?, val closeTip: () -> Unit)
+class Actions(val scan: () -> Unit, val show: (Boolean) -> Unit, val pause: () -> Unit, val send: () -> Unit, val files: () -> Unit, val folder: () -> Unit, val downloads: () -> Unit, val auto: () -> Unit, val check: () -> Unit, val update: () -> Unit, val cancel: (String) -> Unit, val unpair: (String) -> Unit, val rename: (String?, String?) -> Unit, val label: (String, String?, String?) -> Unit, val tile: (() -> Unit)?, val closeTip: () -> Unit, val hide: () -> Unit)
 
 /** [folder] is null for Downloads. [ready] is a version waiting to be installed. */
-class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val tip: Tip?)
+class Choices(val folder: String?, val autoUpdate: Boolean, val ready: String?, val status: String?, val tip: Tip?, val noticed: Boolean)
 
 internal class Palette(val bg: Color, val card: Color, val ink: Color, val soft: Color, val line: Color, val mac: Color, val phone: Color, val button: Color, val onButton: Color)
 
@@ -154,7 +154,7 @@ private fun ColumnScope.Paired(state: State, set: Choices, act: Actions, open: (
             if (many) Group { state.devices.forEach { DeviceRow(it) { open(it.id) } } }
             state.moving.forEach { m -> MovingCard(m, many) { act.cancel(m.device) } }
             if (state.moving.isEmpty() && state.last != null) LastCard(state.last)
-            if (on && set.tip != null) TipCard(set.tip, act)
+            if (set.tip != null && (on || set.tip == Tip.HIDE_NOTICE)) TipCard(set.tip, act)
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -186,6 +186,7 @@ private fun ColumnScope.Settings(state: State, busy: Boolean, set: Choices, act:
             Setting("Save files to", set.folder ?: "Downloads", "Change", act.folder)
             if (set.folder != null) Setting("Go back to Downloads", null, "Reset", act.downloads)
             if (act.tile != null) Setting("Quick Settings tile", "Send your clipboard from any app", "Add", act.tile)
+            if (set.noticed) Setting("Background notification", "Files still get theirs", "Hide", act.hide)
             Setting("Update automatically", null, if (set.autoUpdate) "On" else "Off", act.auto)
             if (set.ready != null) Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Update", act.update) else Setting("Version ${BuildConfig.VERSION_NAME}", set.status, "Check", act.check)
         }
@@ -233,20 +234,21 @@ private fun LastCard(item: Item) {
 
 @Composable
 private fun TipCard(tip: Tip, act: Actions) {
-    val add = if (tip == Tip.ADD_TILE) act.tile else null
+    val add = when (tip) { Tip.HIDE_NOTICE -> act.hide; Tip.ADD_TILE -> act.tile; Tip.USE_TILE -> null }
     val c = Colors.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.card).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(if (tip == Tip.ADD_TILE) "Send with one tap" else "Even quicker next time", 16, FontWeight.Medium, Modifier.weight(1f))
+            Label(when (tip) { Tip.HIDE_NOTICE -> "Hide the background notification"; Tip.ADD_TILE -> "Send with one tap"; Tip.USE_TILE -> "Even quicker next time" }, 16, FontWeight.Medium, Modifier.weight(1f))
             RoundButton(CLOSE, "Close tip", act.closeTip)
         }
         val text = when {
+            tip == Tip.HIDE_NOTICE -> "Android shows one while Twining stays connected. Switch it off once and you'll only hear about files."
             tip == Tip.USE_TILE -> "Swipe down from the top of the screen and tap the Twining tile. It sends what you copied, from any app."
             add != null -> "Add Twining to Quick Settings to send what you copied from any app."
             else -> "Add Twining to Quick Settings to send what you copied from any app. Swipe down twice, tap the pencil and drag Twining up."
         }
         Label(text, 14, color = c.soft, modifier = Modifier.padding(end = 8.dp, bottom = if (add != null) 0.dp else 12.dp))
-        if (add != null) Box(Modifier.press(onClick = add).heightIn(min = 48.dp).padding(end = 16.dp), Alignment.CenterStart) { Label("Add to Quick Settings", 15, FontWeight.SemiBold, color = c.mac) }
+        if (add != null) Box(Modifier.press(onClick = add).heightIn(min = 48.dp).padding(end = 16.dp), Alignment.CenterStart) { Label(if (tip == Tip.HIDE_NOTICE) "Open settings" else "Add to Quick Settings", 15, FontWeight.SemiBold, color = c.mac) }
     }
 }
 

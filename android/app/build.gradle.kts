@@ -20,8 +20,8 @@ android {
         minSdk = 29
         // Staying below 37 avoids the local network runtime permission.
         targetSdk = 36
-        versionCode = (findProperty("testCode") as String?)?.toInt() ?: 6
-        versionName = "1.4.0"
+        versionCode = (findProperty("testCode") as String?)?.toInt() ?: 7
+        versionName = "1.4.1"
         // -PupdateUrl points a test build at a local copy of the update feed.
         buildConfigField("String", "UPDATE_URL", "\"${findProperty("updateUrl") ?: "https://github.com/parth-kp/twining/releases/latest/download/update.json"}\"")
         // How long the app must be left alone before it updates itself.
